@@ -42,6 +42,8 @@ import { rebuildHistoryStack, rebuildInitialBoard } from './utils/gameHistory';
 import drawMatchImg from './assets/images/chariot_ink_wash_1789829332081.webp';
 import { searchBestMoveViaWorker, cancelCurrentWorkerSearch } from './utils/aiWorkerService';
 import { setAiStats } from './utils/aiStatsStore';
+import { loadMatches, saveMatches, mergeMatches } from './utils/matchStore';
+import { exportBackup, importBackup } from './utils/backup';
 import { learnFromCompletedMatch } from './utils/adaptiveLearning';
 import { recordMatchIntoPlayerRating } from './utils/playerRating';
 import { sound } from './utils/audio';
@@ -584,26 +586,32 @@ export default function App() {
   const isSupremeAdmin = Boolean(playerProfile.isAdmin);
   const [isProfileOpen, setIsProfileOpen] = useState<boolean>(false);
 
-  const [savedMatches, setSavedMatches] = useState<SavedMatch[]>(() => {
-    try {
-      const saved = localStorage.getItem('co_up_saved_matches');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  // Every finished game, kept offline in IndexedDB (see utils/matchStore).
+  const [savedMatches, setSavedMatches] = useState<SavedMatch[]>([]);
+  const matchesLoadedRef = useRef(false);
+  useEffect(() => {
+    let alive = true;
+    loadMatches().then((stored) => {
+      if (!alive) return;
+      // A game finished before loading completed is kept too.
+      setSavedMatches((prev) => mergeMatches(stored, prev).matches);
+      matchesLoadedRef.current = true;
+    });
+    return () => { alive = false; };
+  }, []);
+  useEffect(() => {
+    if (!matchesLoadedRef.current) return;
+    void saveMatches(savedMatches).then((ok) => {
+      if (!ok) {
+        setCustomToast('⚠️ Bộ nhớ máy đầy, chưa lưu được lịch sử ván. Anh hãy xuất file sao lưu.');
+        setTimeout(() => setCustomToast(null), 5000);
+      }
+    });
+  }, [savedMatches]);
 
-  // Isolated match history: Admin sees all records; normal players only see their own played games
-  const visibleMatches = useMemo(() => {
-    if (isSupremeAdmin) return savedMatches;
-    const currentName = playerProfile.name.trim().toLowerCase();
-    if (!hasPlayerProfile || !currentName || currentName === 'vô danh khách') {
-      return [];
-    }
-    return savedMatches.filter(
-      (m) => m.playerName && m.playerName.trim().toLowerCase() === currentName
-    );
-  }, [isSupremeAdmin, savedMatches, playerProfile.name, hasPlayerProfile]);
+  // Offline app: the phone belongs to one player, so every saved game is shown
+  // (before, games were hidden unless a local profile was logged in).
+  const visibleMatches = savedMatches;
   const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(false);
   const [isCapturedModalOpen, setIsCapturedModalOpen] = useState<boolean>(false);
   const [isMatchSavedInCurrentGame, setIsMatchSavedInCurrentGame] = useState<boolean>(false);
@@ -1054,7 +1062,7 @@ export default function App() {
   const handleSaveMatchToHistory = () => {
     if (isMatchSavedInCurrentGame) return;
     const newMatch: SavedMatch = {
-      id: 'match_' + Date.now(),
+      id: 'match_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
       timestamp: Date.now(),
       dateStr:
         new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) +
@@ -1069,15 +1077,13 @@ export default function App() {
       totalMoves: moveHistory.length,
       initialBoard,
       moves: moveHistory,
+      aiThinkingTime: gameMode === 'ai' ? aiThinkingTime : undefined,
+      humanColor: gameMode === 'ai' ? 'red' : undefined,
     };
 
-    const updated = [newMatch, ...savedMatches];
-    setSavedMatches(updated);
+    setSavedMatches((prev) => [newMatch, ...prev]);
     setIsMatchSavedInCurrentGame(true);
-    try {
-      localStorage.setItem('co_up_saved_matches', JSON.stringify(updated));
-    } catch {}
-    setCustomToast('🏆 Ván đấu đã được tự động lưu vào hồ sơ!');
+    setCustomToast('🏆 Ván đấu đã được tự động lưu vào lịch sử!');
     setTimeout(() => setCustomToast(null), 3500);
   };
 
@@ -1089,11 +1095,34 @@ export default function App() {
 
   // Delete match from history
   const handleDeleteMatch = (id: string) => {
-    const updated = savedMatches.filter((m) => m.id !== id);
-    setSavedMatches(updated);
+    setSavedMatches((prev) => prev.filter((m) => m.id !== id));
+  };
+
+  // Backup file: export everything, or merge a file from another phone.
+  const handleExportBackup = async () => {
     try {
-      localStorage.setItem('co_up_saved_matches', JSON.stringify(updated));
-    } catch {}
+      await exportBackup(savedMatches);
+    } catch (error) {
+      console.warn('Export failed', error);
+      setCustomToast('⚠️ Chưa xuất được file sao lưu. Anh thử lại nhé.');
+      setTimeout(() => setCustomToast(null), 4000);
+    }
+  };
+  const handleImportBackup = async (file: File) => {
+    try {
+      const result = importBackup(await file.text(), savedMatches);
+      setSavedMatches(result.matches);
+      setCustomToast(`📥 Đã nhập ${result.added} ván mới` + (result.settingsRestored ? ', đang khôi phục hồ sơ và cài đặt…' : '.'));
+      setTimeout(() => setCustomToast(null), 4000);
+      // Profile and settings are read when the app starts.
+      if (result.settingsRestored) {
+        await saveMatches(result.matches);
+        setTimeout(() => window.location.reload(), 1800);
+      }
+    } catch (error) {
+      setCustomToast('⚠️ ' + (error instanceof Error ? error.message : 'Không đọc được file.'));
+      setTimeout(() => setCustomToast(null), 4500);
+    }
   };
 
   // Handle Offer Draw (Xin hòa)
@@ -2685,13 +2714,9 @@ export default function App() {
             onDeleteMatch={handleDeleteMatch}
             onClearAllMatches={() => {
               setSavedMatches([]);
-              localStorage.removeItem('co_up_saved_matches');
             }}
             onImportMatches={(imported) => {
-              const combined = [...imported, ...savedMatches];
-              const unique = Array.from(new Map(combined.map((m) => [m.id, m])).values());
-              setSavedMatches(unique);
-              localStorage.setItem('co_up_saved_matches', JSON.stringify(unique));
+              setSavedMatches((prev) => mergeMatches(prev, imported).matches);
             }}
             onReplayMatch={(match) => {
               setActiveReplayMatch(match);
@@ -2711,6 +2736,8 @@ export default function App() {
             savedMatches={visibleMatches}
             onDeleteMatch={handleDeleteMatch}
             activeReplayMatch={activeReplayMatch}
+            onExportBackup={handleExportBackup}
+            onImportBackup={handleImportBackup}
           />
         )}
 

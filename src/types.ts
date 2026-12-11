@@ -219,6 +219,8 @@ export interface SavedMatch {
   totalMoves: number;
   initialBoard: (Piece | null)[][];
   moves: Move[];
+  aiThinkingTime?: number;   // seconds per AI move chosen for this game
+  humanColor?: PlayerColor;  // side the player had against the AI
 }
 
 export interface ActiveGameSave {

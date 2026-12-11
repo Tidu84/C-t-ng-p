@@ -14,6 +14,8 @@ import {
   ChevronRight,
   Trash2,
   Calendar,
+  Download,
+  Upload,
 } from 'lucide-react';
 import { Piece, SavedMatch } from '../types';
 import { ChessBoard } from './ChessBoard';
@@ -24,6 +26,8 @@ interface MatchHistoryModalProps {
   savedMatches: SavedMatch[];
   onDeleteMatch: (id: string) => void;
   activeReplayMatch?: SavedMatch | null;
+  onExportBackup?: () => void;
+  onImportBackup?: (file: File) => void;
 }
 
 export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
@@ -32,7 +36,10 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
   savedMatches,
   onDeleteMatch,
   activeReplayMatch,
+  onExportBackup,
+  onImportBackup,
 }) => {
+  const importInputRef = React.useRef<HTMLInputElement>(null);
   const [selectedMatch, setSelectedMatch] = useState<SavedMatch | null>(null);
   const [currentStep, setCurrentStep] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -117,7 +124,7 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-sm animate-fade-in">
       <div className="bg-[#18181c] border border-amber-500/50 rounded-2xl max-w-4xl w-full max-h-[92dvh] shadow-2xl relative overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between p-4 sm:px-6 border-b border-white/10 bg-[#121214]">
+        <div className="flex flex-wrap items-center justify-between gap-2 p-4 sm:px-6 border-b border-white/10 bg-[#121214]">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/40">
               <History className="w-4 h-4" />
@@ -135,6 +142,39 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {!selectedMatch && onExportBackup && (
+              <button
+                onClick={onExportBackup}
+                className="px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-semibold border border-white/10 transition-colors flex items-center gap-1.5"
+                title="Xuất lịch sử, hồ sơ và cài đặt ra một file để chuyển sang máy khác"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Xuất file</span>
+              </button>
+            )}
+            {!selectedMatch && onImportBackup && (
+              <>
+                <button
+                  onClick={() => importInputRef.current?.click()}
+                  className="px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-semibold border border-white/10 transition-colors flex items-center gap-1.5"
+                  title="Nhập file sao lưu từ máy cũ (không xóa dữ liệu đang có)"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Nhập file</span>
+                </button>
+                <input
+                  ref={importInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) onImportBackup(file);
+                  }}
+                />
+              </>
+            )}
             {selectedMatch && (
               <button
                 onClick={() => setSelectedMatch(null)}
@@ -165,7 +205,7 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
                   Chưa có ván đấu nào được lưu lại
                 </p>
                 <p className="text-xs text-stone-500 max-w-sm">
-                  Sau khi thắng một ván cờ hay, bạn hãy bấm nút &quot;Lưu ván này&quot; hoặc &quot;Lưu ván đang chơi&quot; để lưu trữ lại và thưởng thức bất cứ lúc nào!
+                  Mỗi ván kết thúc sẽ tự động được lưu ở đây để anh xem lại từng nước. Đổi máy thì dùng &quot;Xuất file&quot; ở máy cũ và &quot;Nhập file&quot; ở máy mới.
                 </p>
               </div>
             ) : (
