@@ -13,7 +13,8 @@ interface BackupFile {
   storage: Record<string, string>;
 }
 
-const SKIP_KEYS = new Set([LEGACY_MATCHES_KEY, 'co_up_saved_active_game']);
+// Old local accounts (password hashes) are no longer used and never leave the phone.
+const SKIP_KEYS = new Set([LEGACY_MATCHES_KEY, 'co_up_saved_active_game', 'co_up_registered_accounts']);
 
 function collectStorage(): Record<string, string> {
   const out: Record<string, string> = {};

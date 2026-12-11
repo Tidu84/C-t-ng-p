@@ -49,7 +49,6 @@ import { recordMatchIntoPlayerRating } from './utils/playerRating';
 import { sound } from './utils/audio';
 import { usePremium } from './utils/premium';
 import { PremiumModal } from './components/PremiumModal';
-import { SupremeDatabaseModal } from './components/SupremeDatabaseModal';
 import { triggerDeviceVibration, initIOSHaptic } from './utils/vibration';
 import { detectCheckmatePattern, CheckmatePattern } from './utils/checkmatePatterns';
 import { VENUES } from './utils/venues';
@@ -122,12 +121,11 @@ interface HistorySnapshot {
   lastMove: Move | null;
 }
 
+// Offline app: one local profile per phone, no account or login.
 const DEFAULT_PROFILE: PlayerProfile = {
-  name: 'Vô danh khách',
+  name: 'Kỳ thủ',
   avatar: '🐱',
   isCustomAvatar: false,
-  isAdmin: false,
-  isLoggedIn: false,
 };
 
 export default function App() {
@@ -339,28 +337,11 @@ export default function App() {
   // Settings & Themes
   const [gameMode, setGameMode] = useState<GameMode>('ai');
   const [difficulty, setDifficulty] = useState<AiDifficulty>('easy');
-  const [hasPlayerProfile, setHasPlayerProfile] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('co_up_player_profile');
-      if (!saved) return false;
-      const parsed = JSON.parse(saved);
-      return Boolean(parsed.isLoggedIn ?? (Boolean(parsed.name) && parsed.name !== 'Vô danh khách'));
-    } catch {
-      return false;
-    }
-  });
   const premium = usePremium();
   const [premiumOpen, setPremiumOpen] = useState(false);
-  const [databaseModalOpen, setDatabaseModalOpen] = useState(false);
   const [aiResumeTick, setAiResumeTick] = useState(0);
   const selectDifficulty = (next: AiDifficulty) => {
-    if (!hasPlayerProfile && next !== 'easy') {
-      setCustomToast('Vui lòng lập hồ sơ kỳ thủ để mở khóa các cấp độ AI nâng cao!');
-      setTimeout(() => setCustomToast(null), 3500);
-      setIsProfileOpen(true);
-      return;
-    }
-    if (premium.supported && next === 'hard' && !premium.active && !isSupremeAdmin) { setPremiumOpen(true); return; }
+    if (premium.supported && next === 'hard' && !premium.active) { setPremiumOpen(true); return; }
     if (next === difficulty) return;
     cancelCurrentWorkerSearch();
     aiSearchIdRef.current++;
@@ -369,7 +350,7 @@ export default function App() {
     setDifficulty(next);
   };
   useEffect(() => {
-    if (premium.loaded && premium.supported && !premium.active && !isSupremeAdmin && difficulty === 'hard') setDifficulty('medium');
+    if (premium.loaded && premium.supported && !premium.active && difficulty === 'hard') setDifficulty('medium');
   }, [premium.loaded, premium.supported, premium.active, difficulty]);
   useEffect(() => {
     const resumed = () => { if (!document.hidden) setAiResumeTick(value => value + 1); };
@@ -571,20 +552,23 @@ export default function App() {
       const saved = localStorage.getItem('co_up_player_profile');
       if (saved) {
         const parsed = JSON.parse(saved);
-        return {
-          ...DEFAULT_PROFILE,
-          ...parsed,
-          isLoggedIn: parsed.isLoggedIn ?? (Boolean(parsed.name) && parsed.name !== 'Vô danh khách'),
-          isAdmin: Boolean(parsed.isAdmin),
-        };
+        // Old versions stored login and admin flags; they no longer mean anything.
+        const { isLoggedIn: _loggedIn, isAdmin: _admin, ...rest } = parsed;
+        const profile = { ...DEFAULT_PROFILE, ...rest };
+        if (!profile.name || profile.name === 'Vô danh khách') profile.name = DEFAULT_PROFILE.name;
+        return profile;
       }
       return DEFAULT_PROFILE;
     } catch {
       return DEFAULT_PROFILE;
     }
   });
-  const isSupremeAdmin = Boolean(playerProfile.isAdmin);
   const [isProfileOpen, setIsProfileOpen] = useState<boolean>(false);
+
+  // Local accounts were removed: drop the stored password hashes of older versions.
+  useEffect(() => {
+    try { localStorage.removeItem('co_up_registered_accounts'); } catch {}
+  }, []);
 
   // Every finished game, kept offline in IndexedDB (see utils/matchStore).
   const [savedMatches, setSavedMatches] = useState<SavedMatch[]>([]);
@@ -957,34 +941,13 @@ export default function App() {
     setIsCommentaryVisible(false);
   }, []);
 
-  // Logout Player Profile
-  const handleLogout = () => {
-    setPlayerProfile(DEFAULT_PROFILE);
-    setHasPlayerProfile(false);
-    try {
-      localStorage.removeItem('co_up_player_profile');
-    } catch {}
-    setCustomToast('Đã đăng xuất tài khoản thành công!');
-    setTimeout(() => setCustomToast(null), 3000);
-  };
-
   // Save Player Profile
   const handleSaveProfile = (newProfile: PlayerProfile) => {
-    const normalized: PlayerProfile = {
-      ...newProfile,
-      isLoggedIn: newProfile.isLoggedIn ?? true,
-    };
+    const { isLoggedIn: _loggedIn, isAdmin: _admin, ...normalized } = newProfile;
     setPlayerProfile(normalized);
-    setHasPlayerProfile(Boolean(normalized.isLoggedIn));
     try {
       localStorage.setItem('co_up_player_profile', JSON.stringify(normalized));
     } catch {}
-    setCustomToast(
-      normalized.isAdmin
-        ? 'Đã đăng nhập Quản trị viên!'
-        : 'Đã lưu hồ sơ kỳ thủ thành công!'
-    );
-    setTimeout(() => setCustomToast(null), 3000);
   };
 
   // Save Current Game Draft (Chơi tiếp tí nữa)
@@ -1623,7 +1586,7 @@ export default function App() {
 
   // AI Turn Trigger
   useEffect(() => {
-    if (premium.supported && (!premium.loaded || (difficulty === 'hard' && !premium.active && !isSupremeAdmin))) return;
+    if (premium.supported && (!premium.loaded || (difficulty === 'hard' && !premium.active))) return;
     if (gameMode !== 'ai' || turn !== 'black' || winner || isAiThinking) {
       return;
     }
@@ -1946,7 +1909,7 @@ export default function App() {
           <button
             onClick={() => setIsProfileOpen(true)}
             className="flex items-center gap-1 p-1 sm:px-2 sm:py-1 rounded-md bg-stone-800 hover:bg-stone-700 text-stone-200 border border-white/10 text-xs font-semibold transition-colors"
-            title={hasPlayerProfile ? 'Hồ sơ kỳ thủ' : 'Đăng nhập kỳ thủ'}
+            title="Hồ sơ kỳ thủ"
           >
             <div className="w-4 h-4 rounded-full overflow-hidden bg-stone-900 border border-amber-400 flex items-center justify-center text-[10px]">
               {playerProfile.isCustomAvatar ? (
@@ -1956,7 +1919,7 @@ export default function App() {
               )}
             </div>
             <span className="hidden sm:inline max-w-[70px] truncate text-[11px]">
-              {hasPlayerProfile ? playerProfile.name : 'Đăng nhập'}
+              {playerProfile.name}
             </span>
           </button>
 
@@ -2497,7 +2460,6 @@ export default function App() {
             <GameControls
               gameMode={gameMode}
               difficulty={difficulty}
-              guestDefaultOnly={!hasPlayerProfile}
               aiThinkingTime={aiThinkingTime}
               soundEnabled={soundEnabled}
               displayMode={displayMode}
@@ -2521,7 +2483,7 @@ export default function App() {
                 startNewGame();
               }}
               onSetDifficulty={selectDifficulty}
-              premiumLocked={premium.supported && !premium.active && !isSupremeAdmin}
+              premiumLocked={premium.supported && !premium.active}
               onSetAiThinkingTime={setAiThinkingTime}
               commentaryEnabled={commentaryEnabled}
               onToggleSound={toggleSound}
@@ -2693,33 +2655,9 @@ export default function App() {
             onClose={() => setIsProfileOpen(false)}
             profile={playerProfile}
             onSaveProfile={handleSaveProfile}
-            onLogout={handleLogout}
             stats={playerStats}
-            onOpenDatabase={() => setDatabaseModalOpen(true)}
             onOpenHistory={() => {
               setIsProfileOpen(false);
-              setIsHistoryOpen(true);
-            }}
-          />
-        )}
-
-        {/* Supreme Database Inspector Modal */}
-        {databaseModalOpen && (
-          <SupremeDatabaseModal
-            isOpen={databaseModalOpen}
-            onClose={() => setDatabaseModalOpen(false)}
-            savedMatches={savedMatches}
-            playerProfile={playerProfile}
-            stats={playerStats}
-            onDeleteMatch={handleDeleteMatch}
-            onClearAllMatches={() => {
-              setSavedMatches([]);
-            }}
-            onImportMatches={(imported) => {
-              setSavedMatches((prev) => mergeMatches(prev, imported).matches);
-            }}
-            onReplayMatch={(match) => {
-              setActiveReplayMatch(match);
               setIsHistoryOpen(true);
             }}
           />
