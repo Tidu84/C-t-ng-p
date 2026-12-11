@@ -50,6 +50,7 @@ interface ChessBoardProps {
   onSwitchToReal3d?: () => void;
   hasReal3d?: boolean;
   disabled?: boolean;
+  hideToolbar?: boolean; // replay: no 2D/3D or scene switches
   revealNotice?: { text: string; isHighValue: boolean } | null;
   captureEffect?: { pos: Position; text: string; isLoss: boolean; id: number } | null;
   luckyRevealEffect?: { pos: Position; role: PieceRole; id: number } | null;
@@ -99,6 +100,7 @@ const ChessBoardComponent: React.FC<ChessBoardProps> = ({
   isLiteMode = false,
   onSelectSquare,
   onTogglePerspective,
+  hideToolbar = false,
   onCycleRiverMode,
   onSelectBgScene,
   onOpenCustomization,
@@ -236,6 +238,7 @@ const ChessBoardComponent: React.FC<ChessBoardProps> = ({
   return (
     <div className="relative w-full mx-auto flex flex-col items-center">
       {/* Top Quick Toggle Bar: 2D/3D Perspective & Customization & Scene Selector */}
+      {!hideToolbar && (
       <div className="w-full flex items-center justify-between px-1 mb-1 z-20 text-[9px] sm:text-[10px] shrink-0 gap-1">
         {/* 2D / 3D / 4D View Switcher */}
         <div className="flex items-center bg-stone-900/95 p-0.5 rounded-lg border border-white/10 shadow-sm gap-0.5 shrink-0">
@@ -357,6 +360,7 @@ const ChessBoardComponent: React.FC<ChessBoardProps> = ({
           )}
         </div>
       </div>
+      )}
 
       {/* 3D Perspective Viewport Container with Ambient Tabletop Presence */}
       <div
@@ -404,7 +408,8 @@ const ChessBoardComponent: React.FC<ChessBoardProps> = ({
           style={{
             transform: is3D ? 'rotateX(15deg) scale(1.02)' : 'none',
             transformOrigin: '50% 90%',
-            transformStyle: is3D ? 'preserve-3d' : 'flat',
+            // No preserve-3d: the slab clips its content (overflow hidden), so it was flattened anyway,
+            // and the extra 3D layer made Android redraw the board with a flash.
             background: themeCfg.boardBg,
             border: is3D ? `6px solid ${themeCfg.outerBorderColor}` : `4px solid ${themeCfg.outerBorderColor}`,
             boxShadow: is3D

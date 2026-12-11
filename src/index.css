@@ -728,3 +728,12 @@ html[data-battery-saver] .animate-walk-leg-left,
 html[data-battery-saver] .animate-walk-leg-right {
   animation: none !important;
 }
+
+/* Android app: no backdrop blur. Blurring what lies under an overlay makes the WebView
+   redraw the board below every frame and the screen flicker. */
+html[data-android] *,
+html[data-android] *::before,
+html[data-android] *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}

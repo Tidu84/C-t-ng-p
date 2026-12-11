@@ -9,16 +9,13 @@ import {
   History,
   X,
   Play,
-  Pause,
-  ChevronLeft,
-  ChevronRight,
   Trash2,
   Calendar,
   Download,
   Upload,
 } from 'lucide-react';
 import { Piece, SavedMatch } from '../types';
-import { ChessBoard } from './ChessBoard';
+import { ReplayView } from './ReplayView';
 
 interface MatchHistoryModalProps {
   isOpen: boolean;
@@ -41,87 +38,31 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
 }) => {
   const importInputRef = React.useRef<HTMLInputElement>(null);
   const [selectedMatch, setSelectedMatch] = useState<SavedMatch | null>(null);
-  const [currentStep, setCurrentStep] = useState<number>(0);
-  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [startAtEnd, setStartAtEnd] = useState(true);
 
-  // When activeReplayMatch is passed, open replay directly
+  // When activeReplayMatch is passed, open replay directly at the first move
   useEffect(() => {
     if (isOpen && activeReplayMatch) {
       setSelectedMatch(activeReplayMatch);
-      setCurrentStep(0);
-      setIsPlaying(false);
+      setStartAtEnd(false);
     }
   }, [isOpen, activeReplayMatch]);
 
-  // When selectedMatch changes, reset step
-  useEffect(() => {
-    if (selectedMatch && !activeReplayMatch) {
-      setCurrentStep(selectedMatch.moves.length); // start at final checkmate position
-      setIsPlaying(false);
-    }
-  }, [selectedMatch, activeReplayMatch]);
-
-  // Compute reconstructed board at currentStep
-  const replayBoard = React.useMemo(() => {
-    if (!selectedMatch) return [];
-    // Deep clone initial board
-    const b: (Piece | null)[][] = selectedMatch.initialBoard.map((row) =>
-      row.map((piece) => (piece ? { ...piece } : null))
-    );
-
-    // Apply moves up to currentStep
-    for (let i = 0; i < currentStep; i++) {
-      const m = selectedMatch.moves[i];
-      if (!m) break;
-      const moving = b[m.from.y][m.from.x];
-      if (moving) {
-        b[m.from.y][m.from.x] = null;
-        b[m.to.y][m.to.x] = {
-          ...moving,
-          isCovered: false,
-        };
-      }
-    }
-    return b;
-  }, [selectedMatch, currentStep]);
-
-  // Auto-play timer
-  useEffect(() => {
-    let timer: NodeJS.Timeout;
-    if (isPlaying && selectedMatch) {
-      timer = setInterval(() => {
-        setCurrentStep((prev) => {
-          if (prev >= selectedMatch.moves.length) {
-            setIsPlaying(false);
-            return prev;
-          }
-          return prev + 1;
-        });
-      }, 1400);
-    }
-    return () => clearInterval(timer);
-  }, [isPlaying, selectedMatch]);
-
   if (!isOpen) return null;
 
-  const handleStepForward = () => {
-    if (!selectedMatch) return;
-    if (currentStep < selectedMatch.moves.length) {
-      setCurrentStep((prev) => prev + 1);
-    }
-  };
-
-  const handleStepBack = () => {
-    if (currentStep > 0) {
-      setCurrentStep((prev) => prev - 1);
-    }
-  };
-
-  const currentMove =
-    selectedMatch && currentStep > 0 ? selectedMatch.moves[currentStep - 1] : null;
+  if (selectedMatch) {
+    return (
+      <ReplayView
+        match={selectedMatch}
+        startAtEnd={startAtEnd}
+        onBack={() => setSelectedMatch(null)}
+        onClose={onClose}
+      />
+    );
+  }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/90 animate-fade-in">
       <div className="bg-[#18181c] border border-amber-500/50 rounded-2xl max-w-4xl w-full max-h-[92dvh] shadow-2xl relative overflow-hidden flex flex-col">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 p-4 sm:px-6 border-b border-white/10 bg-[#121214]">
@@ -131,18 +72,16 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
             </div>
             <div>
               <h3 className="font-bold text-base sm:text-lg text-stone-100">
-                {selectedMatch ? 'Xem Lại Ván Đấu' : 'Lịch Sử Các Ván Đấu Đã Lưu'}
+                Lịch Sử Các Ván Đấu Đã Lưu
               </h3>
               <p className="text-[11px] text-stone-400">
-                {selectedMatch
-                  ? `Đang diễn lại: ${selectedMatch.playerName} • ${selectedMatch.dateStr}`
-                  : `Tổng cộng ${savedMatches.length} ván đấu đã lưu trữ`}
+                {`Tổng cộng ${savedMatches.length} ván đấu đã lưu trữ`}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            {!selectedMatch && onExportBackup && (
+            {onExportBackup && (
               <button
                 onClick={onExportBackup}
                 className="px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-semibold border border-white/10 transition-colors flex items-center gap-1.5"
@@ -152,7 +91,7 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
                 <span>Xuất file</span>
               </button>
             )}
-            {!selectedMatch && onImportBackup && (
+            {onImportBackup && (
               <>
                 <button
                   onClick={() => importInputRef.current?.click()}
@@ -174,14 +113,6 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
                   }}
                 />
               </>
-            )}
-            {selectedMatch && (
-              <button
-                onClick={() => setSelectedMatch(null)}
-                className="px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs font-semibold border border-white/10 transition-colors"
-              >
-                &larr; Danh sách ván
-              </button>
             )}
             <button
               onClick={onClose}
@@ -278,7 +209,7 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
 
                         <div className="flex items-center gap-1.5">
                           <button
-                            onClick={() => setSelectedMatch(m)}
+                            onClick={() => { setStartAtEnd(true); setSelectedMatch(m); }}
                             className="flex items-center gap-1 px-3 py-1.5 rounded bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-stone-950 border border-amber-500/40 text-xs font-bold transition-colors"
                           >
                             <Play className="w-3 h-3" />
@@ -299,118 +230,7 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
                 })}
               </div>
             )
-          ) : (
-            // Replay Board View
-            <div className="flex flex-col lg:flex-row items-center justify-center gap-5">
-              <div className="w-full max-w-[460px] flex flex-col items-center">
-                <ChessBoard
-                  board={replayBoard}
-                  turn={currentStep % 2 === 0 ? 'red' : 'black'}
-                  selectedPos={null}
-                  legalMoves={[]}
-                  lastMove={currentMove}
-                  isCheck={Boolean(currentMove?.isCheck)}
-                  flipped={false}
-                  displayMode="han"
-                  theme="quan_coc"
-                  onSelectSquare={() => {}}
-                  disabled={true}
-                />
-              </div>
-
-              {/* Replay Controls & Move details */}
-              <div className="w-full lg:w-72 flex flex-col gap-3 bg-[#121214] p-4 rounded-xl border border-white/10">
-                <div className="flex items-center justify-between pb-2 border-b border-white/10">
-                  <span className="text-xs font-mono-code uppercase text-amber-400 font-bold">
-                    Tiến độ nước đi
-                  </span>
-                  <span className="text-xs font-mono-code text-stone-300 font-bold">
-                    {currentStep} / {selectedMatch.moves.length}
-                  </span>
-                </div>
-
-                {currentMove ? (
-                  <div className="bg-stone-900 p-2.5 rounded-lg border border-white/10 text-left">
-                    <span className="text-[10px] font-mono-code text-stone-500 block">
-                      Nước thứ {currentStep}:
-                    </span>
-                    <span className="text-sm font-bold text-amber-300 font-mono-code block">
-                      {currentMove.notation}
-                    </span>
-                    {currentMove.revealedRole && (
-                      <span className="text-[11px] text-emerald-400 block mt-0.5">
-                        ✨ Lật mở quân úp thành công!
-                      </span>
-                    )}
-                  </div>
-                ) : (
-                  <div className="bg-stone-900 p-2.5 rounded-lg border border-white/10 text-xs text-stone-500">
-                    Vị trí ban đầu lúc chưa đi nước nào
-                  </div>
-                )}
-
-                {/* Step Slider */}
-                <input
-                  type="range"
-                  min={0}
-                  max={selectedMatch.moves.length}
-                  value={currentStep}
-                  onChange={(e) => setCurrentStep(Number(e.target.value))}
-                  className="w-full accent-amber-500 cursor-pointer my-1"
-                />
-
-                {/* Control Buttons */}
-                <div className="grid grid-cols-4 gap-1.5">
-                  <button
-                    onClick={() => setCurrentStep(0)}
-                    disabled={currentStep === 0}
-                    className="p-2 rounded bg-stone-800 hover:bg-stone-700 disabled:opacity-40 text-stone-300 flex items-center justify-center text-xs font-bold"
-                    title="Về đầu ván"
-                  >
-                    |&lt;
-                  </button>
-
-                  <button
-                    onClick={handleStepBack}
-                    disabled={currentStep === 0}
-                    className="p-2 rounded bg-stone-800 hover:bg-stone-700 disabled:opacity-40 text-stone-300 flex items-center justify-center"
-                    title="Nước trước"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-
-                  <button
-                    onClick={() => setIsPlaying(!isPlaying)}
-                    className="p-2 rounded bg-amber-500 hover:bg-amber-400 text-stone-950 flex items-center justify-center font-bold"
-                    title={isPlaying ? 'Tạm dừng' : 'Tự động phát'}
-                  >
-                    {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                  </button>
-
-                  <button
-                    onClick={handleStepForward}
-                    disabled={currentStep >= selectedMatch.moves.length}
-                    className="p-2 rounded bg-stone-800 hover:bg-stone-700 disabled:opacity-40 text-stone-300 flex items-center justify-center"
-                    title="Nước kế tiếp"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {/* Match Final Summary Banner */}
-                {selectedMatch.patternName && (
-                  <div className="bg-amber-950/40 border border-amber-500/40 p-2.5 rounded-lg text-left mt-2">
-                    <span className="text-[10px] font-mono-code uppercase text-amber-400/90 font-bold block">
-                      Đòn kết liễu
-                    </span>
-                    <span className="text-sm font-thu-phap text-amber-300 font-bold block">
-                      {selectedMatch.patternName}
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+          ) : null}
         </div>
       </div>
     </div>
