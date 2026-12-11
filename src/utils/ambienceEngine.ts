@@ -334,6 +334,8 @@ class AmbienceEngine {
   }
 
   public playSceneMicroEvent(scene: BackgroundScene3D) {
+    // Nothing to hear while the app is in the background (audio is suspended then).
+    if (typeof document !== 'undefined' && document.hidden) return;
     const ctx = this.getContext();
     if (!ctx || !this.masterGain) return;
 

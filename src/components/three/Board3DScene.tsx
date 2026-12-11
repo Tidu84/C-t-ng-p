@@ -1530,7 +1530,7 @@ const SceneContent: React.FC<Board3DSceneProps> = (props) => {
       />
 
       {/* check indicator */}
-      {kingInCheck && <Ring x={kingInCheck.x} y={kingInCheck.y} top={boardTop} inner={PIECE_R * 1.15} outer={PIECE_R * 1.7} color="#ff1a1a" pulse />}
+      {kingInCheck && <Ring x={kingInCheck.x} y={kingInCheck.y} top={boardTop} inner={PIECE_R * 1.15} outer={PIECE_R * 1.7} color="#ff1a1a" pulse={!isLiteMode} />}
 
       {/* Cannon Blast 3D explosive shockwave and fiery burst */}
       {cannonBlast && (
@@ -1567,7 +1567,7 @@ export default function Board3DScene(props: Board3DSceneProps) {
       shadows={!lite}
       // Lock pixel ratio to max 2 for buttery smooth 60fps across Retina/4K screens
       dpr={Math.min(typeof window !== 'undefined' ? window.devicePixelRatio : 1, lite ? 1 : 1.75)}
-      gl={{ alpha: true, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false }}
+      gl={{ alpha: true, antialias: !lite, powerPreference: lite ? 'low-power' : 'high-performance', preserveDrawingBuffer: false }}
       camera={{ fov: 46, near: 0.02, far: 80, position: [0, 1.2, 0.45] }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;

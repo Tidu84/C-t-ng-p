@@ -18,7 +18,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_cotuongup_game_NativeEngines_jqeSe
         if(loadedPath!=network){if(!nnue::load(network,&error))throw std::runtime_error(error);loadedPath=network;}
         std::shared_ptr<Searcher> engine;{std::lock_guard lock(stateMutex);if(!instance)instance=std::make_shared<Searcher>(1,16);engine=instance;}
         Position position;if(!position.set_fen(stringFromJava(env,fen),&error))throw std::runtime_error(error);
-        Limits limits;limits.movetime=std::max(100,std::min(15000,int(timeMs)));limits.depth=std::max(1,std::min(128,int(depth)));
+        Limits limits;limits.movetime=std::max(100,std::min(15000,int(timeMs)));limits.depth=std::max(1,std::min(128,int(depth)));limits.earlyStop=true;
         for(const auto& move:splitMoves(stringFromJava(env,roots)))limits.searchMoves.push_back(parse_move_coords(move));
         engine->prepare();if(generation.load()!=id)return nullptr;
         const auto result=engine->go(position,limits,[](const std::string&){},false);

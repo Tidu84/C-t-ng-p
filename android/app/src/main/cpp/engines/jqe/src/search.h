@@ -19,6 +19,7 @@ struct Limits {
     int inc[2] = {0, 0};
     int movestogo = 0;
     bool infinite = false;
+    bool earlyStop = false;    // movetime is a ceiling: stop once the best move is stable
     std::vector<Move> searchMoves;  // root restricted to these moves when not empty
 };
 

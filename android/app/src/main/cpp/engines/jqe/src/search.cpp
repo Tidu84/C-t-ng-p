@@ -129,6 +129,7 @@ struct Shared {
     int64_t optimumMs = 0, maximumMs = 0;
     bool timed = false;
     bool clockMode = false;  // wtime/btime (soft limit is adjustable)
+    bool earlyStop = false;  // movetime used as a ceiling (battery saving)
     int64_t nodeLimit = 0;
     int depthLimit = 0;
     int nThreads = 1;
@@ -1175,9 +1176,9 @@ void Worker::iterate() {
             lastBest = bestMove;
             if (G.timed) {
                 double soft = double(G.optimumMs) * (G.clockMode ? P_TmSoft : 55) / 100;
-                if (G.clockMode && P_TmStab)
+                if ((G.clockMode || G.earlyStop) && P_TmStab)
                     soft *= std::clamp(1.0 + P_TmStab / 100.0 * (instab - 0.5), 0.5, 2.5);
-                if (G.clockMode && P_TmFall && d >= 5)
+                if ((G.clockMode || G.earlyStop) && P_TmFall && d >= 5)
                     soft *= 1.0 + P_TmFall / 100.0 * std::clamp((lastIterScore - v) / 100.0, -0.5, 1.0);
                 if (elapsed() >= int64_t(soft)) break;
             }
@@ -1311,12 +1312,20 @@ SearchResult Searcher::go(const Position& root, const Limits& limits, const std:
     G.nodeLimit = limits.nodes;
     G.timed = false;
     G.clockMode = false;
+    G.earlyStop = false;
     const Color us = root.stm;
     const int overhead = 30;
     if (limits.movetime > 0) {
         G.timed = true;
         G.optimumMs = G.maximumMs = std::max(1, limits.movetime - std::min(10, limits.movetime / 10));
-        G.optimumMs = G.maximumMs * 2;  // use the whole budget; iterations stop at maximum
+        if (limits.earlyStop) {
+            // Treat movetime as a ceiling: a stable best move ends the search at about a third of it,
+            // an unstable one may still use the whole budget.
+            G.earlyStop = true;
+            G.optimumMs = std::max<int64_t>(1, G.maximumMs * 3 / 5);
+        } else {
+            G.optimumMs = G.maximumMs * 2;  // use the whole budget; iterations stop at maximum
+        }
     } else if (limits.time[us] > 0 && !limits.infinite) {
         G.timed = true;
         G.clockMode = true;

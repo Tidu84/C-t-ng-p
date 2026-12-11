@@ -370,6 +370,13 @@ class ClassicalGuitarEngine {
     const score = this.trackScores[this.currentTrack];
     if (!score || score.length === 0) return;
 
+    // In the background the audio context is suspended: wait instead of queueing silent notes
+    // that would all burst out on return.
+    if (typeof document !== 'undefined' && document.hidden) {
+      this.timer = setTimeout(this.scheduleStep, 1000);
+      return;
+    }
+
     const step = score[this.currentStep % score.length];
 
     step.notes.forEach((note) => {

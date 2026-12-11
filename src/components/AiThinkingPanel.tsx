@@ -5,19 +5,18 @@
 
 import React from 'react';
 import { Bot, Cpu, Layers, Timer } from 'lucide-react';
-import { AiThinkingStats } from '../types';
+import { useAiStats } from '../utils/aiStatsStore';
 
 interface AiThinkingPanelProps {
   isThinking: boolean;
-  stats: AiThinkingStats | null;
   maxTime: number;
 }
 
 export const AiThinkingPanel: React.FC<AiThinkingPanelProps> = ({
   isThinking,
-  stats,
   maxTime,
 }) => {
+  const stats = useAiStats();
   if (!isThinking && !stats) return null;
 
   const currentDepth = stats?.depth || 1;

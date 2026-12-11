@@ -7,7 +7,6 @@ import { useState, useEffect, useCallback, useRef, useMemo, Suspense, lazy } fro
 import confetti from 'canvas-confetti';
 import {
   AiDifficulty,
-  AiThinkingStats,
   BackgroundScene3D,
   BoardPerspective,
   BoardTheme,
@@ -42,6 +41,7 @@ import {
 import { rebuildHistoryStack, rebuildInitialBoard } from './utils/gameHistory';
 import drawMatchImg from './assets/images/chariot_ink_wash_1789829332081.webp';
 import { searchBestMoveViaWorker, cancelCurrentWorkerSearch } from './utils/aiWorkerService';
+import { setAiStats } from './utils/aiStatsStore';
 import { learnFromCompletedMatch } from './utils/adaptiveLearning';
 import { recordMatchIntoPlayerRating } from './utils/playerRating';
 import { sound } from './utils/audio';
@@ -374,8 +374,7 @@ export default function App() {
     document.addEventListener('visibilitychange', resumed);
     return () => document.removeEventListener('visibilitychange', resumed);
   }, []);
-  const [aiThinkingTime, setAiThinkingTime] = useState<number>(10);
-  const [aiStats, setAiStats] = useState<AiThinkingStats | null>(null);
+  const [aiThinkingTime, setAiThinkingTime] = useState<number>(5);
   const [flipped, setFlipped] = useState<boolean>(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [displayMode, setDisplayMode] = useState<LabelDisplayMode>('han');
@@ -543,7 +542,15 @@ export default function App() {
       try {
         localStorage.setItem('co_up_lite_mode', String(next));
       } catch {}
-      setCustomToast(next ? '⚡ Đã bật: Máy yếu' : '🎨 Đã bật: Đồ họa đầy đủ');
+      setCustomToast(next ? '🔋 Đã bật: Tiết kiệm pin' : '🎨 Đã bật: Đồ họa đầy đủ');
+      if (next) {
+        // Battery saver: leave the real-3D table, which keeps the GPU busiest.
+        setIsReal3dBoard(false);
+        try {
+          localStorage.setItem('co_up_view_mode', 'classic');
+          localStorage.setItem('co_up_mobile_view_mode', 'classic');
+        } catch {}
+      }
       setTimeout(() => setCustomToast(null), 3000);
       return next;
     });
@@ -1680,7 +1687,9 @@ export default function App() {
     if (winner || isAiThinking) return;
     const requestedBoard = board;
     const requestedTurn = turn;
-    const best = await searchBestMoveViaWorker(board, turn, 'medium', 2, undefined, moveHistory);
+    // Hint with the engine already in use, briefly: on Android a 'medium' hint used to swap in
+    // AB-JChess and its 144 MB network in the middle of a Lão quái game.
+    const best = await searchBestMoveViaWorker(board, turn, difficulty, 1, undefined, moveHistory);
     // The position changed while the hint was being computed (a move, undo, new game...): ignore it
     if (
       latestPositionRef.current.board !== requestedBoard ||
@@ -1708,7 +1717,7 @@ export default function App() {
           sceneName={activeSceneConfig?.name}
           isLiteMode={isLiteMode}
           isWideLayout={isWideLayout}
-          isChibiEnabled={isChibiEnabled}
+          isChibiEnabled={isChibiEnabled && !isLiteMode}
           onToggleChibi={handleToggleChibi}
           isFullscreen={isFullscreen}
         />
@@ -1883,10 +1892,10 @@ export default function App() {
                 ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300 shadow-xs'
                 : 'bg-stone-800 hover:bg-stone-700 border-white/10 text-stone-300'
             }`}
-            title="Máy yếu"
+            title="Tiết kiệm pin"
           >
-            <Zap className={`w-3.5 h-3.5 ${isLiteMode ? 'text-emerald-400 animate-pulse' : 'text-stone-400'}`} />
-            <span className="text-[10px] hidden xs:inline">{isLiteMode ? 'Máy yếu' : 'Đồ họa'}</span>
+            <Zap className={`w-3.5 h-3.5 ${isLiteMode ? 'text-emerald-400' : 'text-stone-400'}`} />
+            <span className="text-[10px] hidden xs:inline">{isLiteMode ? 'Tiết kiệm pin' : 'Đồ họa'}</span>
           </button>
 
           <button
@@ -2516,7 +2525,6 @@ export default function App() {
             <div className={mobileTab === 'notation' ? 'hidden lg:block' : 'block'}>
               <AiThinkingPanel
                 isThinking={isAiThinking}
-                stats={aiStats}
                 maxTime={aiThinkingTime}
               />
             </div>

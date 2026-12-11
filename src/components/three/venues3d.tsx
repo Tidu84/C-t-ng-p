@@ -518,18 +518,20 @@ const CathedralModel: React.FC<{ tableTop: number }> = ({ tableTop }) => {
   return <primitive object={cloned} />;
 };
 
-const FlickeringBrazier: React.FC<{ position: V3 }> = ({ position }) => {
+const FlickeringBrazier: React.FC<{ position: V3; lite?: boolean }> = ({ position, lite = false }) => {
   const lightRef = useRef<THREE.PointLight>(null);
   const invalidate = useThree((s) => s.invalidate);
 
   // Ambient fire must not force the entire cathedral to render at monitor refresh rate.
   // Camera and piece animations retain their own full-rate invalidation.
+  // Battery saver: a steady fire, no redraws while nothing moves.
   useEffect(() => {
+    if (lite) return;
     const timer = window.setInterval(() => {
       if (!document.hidden) invalidate();
     }, 1000 / 24);
     return () => window.clearInterval(timer);
-  }, [invalidate]);
+  }, [invalidate, lite]);
 
   useFrame(({ clock }) => {
     if (!lightRef.current) return;
@@ -888,8 +890,8 @@ const CathedralVenue: React.FC<{ lite: boolean; tableTop: number }> = ({ lite, t
       {/* Ngọn lửa bập bùng hai bên bệ thờ Thánh địa */}
       {!lite && (
         <>
-          <FlickeringBrazier position={[-1.75, tableTop - 0.22, -0.28]} />
-          <FlickeringBrazier position={[1.75, tableTop - 0.22, -0.28]} />
+          <FlickeringBrazier position={[-1.75, tableTop - 0.22, -0.28]} lite={lite} />
+          <FlickeringBrazier position={[1.75, tableTop - 0.22, -0.28]} lite={lite} />
         </>
       )}
 

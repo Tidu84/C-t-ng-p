@@ -103,6 +103,11 @@ export async function searchBestMoveViaWorker(
     const engine = difficulty === 'medium' ? 'abjchess' : 'jqe';
     const allowed = selectAdaptiveRootMoves(board, color, moveHistory, engineRootMoves(board, color, moveHistory)).filteredRootMoves;
     if (!allowed.length) return null;
+    // Only one move: play it without waking the engine.
+    if (allowed.length === 1) {
+      const only = legalEngineMove(allowed[0], board, color, moveHistory);
+      if (only) return only;
+    }
     const started = Date.now();
     const timer = setInterval(() => {
       if (requestId === currentSearchId) onProgress?.({depth:0,nodes:0,score:0,timeSpent:(Date.now()-started)/1000,maxTime:maxTimeSeconds});
@@ -157,6 +162,10 @@ export async function searchBestMoveViaWorker(
     try {
       const profile = AI_PROFILES[difficulty];
       const adaptive = selectAdaptiveRootMoves(board, color, moveHistory, engineRootMoves(board, color, moveHistory));
+      if (adaptive.filteredRootMoves.length === 1) {
+        const only = legalEngineMove(adaptive.filteredRootMoves[0], board, color, moveHistory);
+        if (only) return only;
+      }
       const result = await searchBrowserJieqi({ fen: toJieqiFen(board, color, moveHistory),
         rootMoves: adaptive.filteredRootMoves, depth: Math.min(64, profile.depth + adaptive.evolutionBonusDepth),
         timeMs: Math.max(100, Math.round(Math.min(15, Math.max(0.1, maxTimeSeconds)) * 1000 * profile.budgetFraction)) },

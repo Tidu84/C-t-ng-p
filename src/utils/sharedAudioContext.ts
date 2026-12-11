@@ -10,6 +10,22 @@
 
 let sharedContext: AudioContext | null = null;
 let unlockListenersAttached = false;
+let visibilityListenerAttached = false;
+
+// Battery: stop the audio thread while the app is in the background or the screen is off.
+function attachVisibilityPause() {
+  if (visibilityListenerAttached || typeof document === 'undefined') return;
+  visibilityListenerAttached = true;
+  document.addEventListener('visibilitychange', () => {
+    const ctx = sharedContext;
+    if (!ctx) return;
+    if (document.hidden) {
+      if (ctx.state === 'running') void ctx.suspend().catch(() => {});
+    } else if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+  });
+}
 
 export function getSharedAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -21,6 +37,7 @@ export function getSharedAudioContext(): AudioContext | null {
     if (AudioCtx) {
       try {
         sharedContext = new AudioCtx();
+        attachVisibilityPause();
       } catch {
         sharedContext = null;
       }
