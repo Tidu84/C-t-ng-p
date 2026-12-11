@@ -518,11 +518,11 @@ export const GameControls: React.FC<GameControlsProps> = ({
                   ? 'bg-emerald-950/70 border-emerald-500/80 text-emerald-300 shadow-sm'
                   : 'bg-[#27272a] hover:bg-[#3f3f46] border-[#3f3f46] text-stone-300'
               }`}
-              title="Máy yếu"
+              title="Tiết kiệm pin"
             >
               <div className="flex items-center gap-1.5">
-                <Zap className={`w-3.5 h-3.5 ${isLiteMode ? 'text-emerald-400 animate-pulse' : 'text-stone-400'}`} />
-                <span>Máy yếu</span>
+                <Zap className={`w-3.5 h-3.5 ${isLiteMode ? 'text-emerald-400' : 'text-stone-400'}`} />
+                <span>Tiết kiệm pin</span>
               </div>
               <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded font-mono-code ${
                 isLiteMode ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-stone-800 text-stone-400'

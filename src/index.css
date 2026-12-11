@@ -693,3 +693,38 @@
   .mobile-options-content select { max-width: 100%; }
 }
 
+/* Tiết kiệm pin: mọi hiệu ứng lặp mãi đứng yên, để màn hình được nghỉ khi không có gì thay đổi.
+   Một hiệu ứng lặp nhỏ cũng buộc điện thoại vẽ lại cả màn hình 60–90 lần mỗi giây. */
+html[data-battery-saver] .animate-pulse,
+html[data-battery-saver] .animate-ping,
+html[data-battery-saver] .animate-spin,
+html[data-battery-saver] .animate-bounce,
+html[data-battery-saver] .manga-illustration-step-0,
+html[data-battery-saver] .manga-illustration-step-1,
+html[data-battery-saver] .manga-illustration-moving,
+html[data-battery-saver] .animate-ambient-backdrop,
+html[data-battery-saver] .animate-bike-bob,
+html[data-battery-saver] .animate-chibi-blink,
+html[data-battery-saver] .animate-chibi-blink-alt,
+html[data-battery-saver] .animate-chibi-idle,
+html[data-battery-saver] .animate-chibi-idle-alt,
+html[data-battery-saver] .animate-chibi-wave,
+html[data-battery-saver] .animate-dapple-sway,
+html[data-battery-saver] .animate-leaf-flutter,
+html[data-battery-saver] .animate-spin-bike-wheel,
+html[data-battery-saver] .animate-spin-crank,
+html[data-battery-saver] .animate-steam-rise,
+html[data-battery-saver] .animate-tea-flow,
+html[data-battery-saver] .animate-uncle-call-wave,
+html[data-battery-saver] .animate-uncle-chess-watch,
+html[data-battery-saver] .animate-vendor-pole-sway,
+html[data-battery-saver] .animate-vendor-shadow-bob,
+html[data-battery-saver] .animate-vendor-stride-back,
+html[data-battery-saver] .animate-vendor-stride-front,
+html[data-battery-saver] .animate-walk-arm-left,
+html[data-battery-saver] .animate-walk-arm-right,
+html[data-battery-saver] .animate-walk-bob,
+html[data-battery-saver] .animate-walk-leg-left,
+html[data-battery-saver] .animate-walk-leg-right {
+  animation: none !important;
+}

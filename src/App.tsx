@@ -556,6 +556,13 @@ export default function App() {
     });
   };
 
+  // Battery saver also freezes every looping CSS effect (see index.css).
+  useEffect(() => {
+    const root = document.documentElement;
+    if (isLiteMode) root.setAttribute('data-battery-saver', '');
+    else root.removeAttribute('data-battery-saver');
+  }, [isLiteMode]);
+
   // Profile & History & Modals State
   const [playerProfile, setPlayerProfile] = useState<PlayerProfile>(() => {
     try {
