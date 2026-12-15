@@ -110,7 +110,6 @@ import {
 
 type BoardPopup =
   | { type: 'reveal'; id: number; payload: { text: string; isHighValue: boolean } }
-  | { type: 'capture'; id: number; payload: { pos: Position; text: string; isLoss: boolean } }
   | { type: 'luckyReveal'; id: number; payload: { pos: Position; role: PieceRole } };
 
 interface HistorySnapshot {
@@ -283,7 +282,6 @@ export default function App() {
 
   // Cannon Blast Particle System State (Hiệu ứng bùng nổ khi Pháo ăn quân)
   const [cannonBlastEffect, setCannonBlastEffect] = useState<CannonBlastEffectData | null>(null);
-  const [isCannonRumbling, setIsCannonRumbling] = useState<boolean>(false);
   const cannonBlastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const handleCannonBlastComplete = useCallback(() => {
     setCannonBlastEffect(null);
@@ -676,21 +674,6 @@ export default function App() {
     setCustomToast(`${avatar} ${name}: "${quote}"`);
     setTimeout(() => setCustomToast(null), 3500);
   };
-
-  // Board vibration shake state & timer (hiệu ứng rung chấn bàn cờ khi ăn quân)
-  const [isBoardShaking, setIsBoardShaking] = useState<boolean>(false);
-  const shakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const triggerBoardShake = useCallback(() => {
-    if (shakeTimerRef.current) {
-      clearTimeout(shakeTimerRef.current);
-    }
-    setIsBoardShaking(true);
-    shakeTimerRef.current = setTimeout(() => {
-      setIsBoardShaking(false);
-      shakeTimerRef.current = null;
-    }, 550);
-  }, []);
 
   // Motivational quote for resign or draw
   const [encouragingQuote, setEncouragingQuote] = useState<string>('');
@@ -1266,9 +1249,6 @@ export default function App() {
             setCannonBlastEffect(null);
             cannonBlastTimerRef.current = null;
           }, 950);
-          triggerBoardShake();
-          setIsCannonRumbling(true);
-          setTimeout(() => setIsCannonRumbling(false), 850);
 
           // Rung điện thoại uy lực chấn động theo tiếng pháo nổ (Hardware Haptics + Sub-bass)
           triggerDeviceVibration('cannon');
@@ -1279,37 +1259,10 @@ export default function App() {
           // Rung điện thoại khi bên mình ăn quân
           if (wasCoveredCaptured) {
             triggerDeviceVibration('covered');
-            triggerBoardShake();
           } else if (recordedCaptured.trueRole === 'chariot') {
             triggerDeviceVibration('chariot');
-            triggerBoardShake();
           }
         }
-
-        // Rule: Nếu đối thủ ăn úp của mình, giữ bí mật tuyệt đối. Khi người dùng ăn úp đối phương, lật xem danh tính!
-        let fxText = '';
-        if (wasCoveredCaptured) {
-          if (isLoss) {
-            fxText = '🛡️ MẤT QUÂN ÚP!';
-            setCustomToast('🛡️ Đối phương vừa ăn 1 quân úp bí mật của bạn!');
-            setTimeout(() => setCustomToast(null), 3000);
-          } else {
-            const roleViUpper = ROLE_VI_NAMES[recordedCaptured.trueRole][recordedCaptured.color].toUpperCase();
-            const roleVi = ROLE_VI_NAMES[recordedCaptured.trueRole][recordedCaptured.color];
-            fxText = isAttackerCannon ? `💥 PHÁO BẮN ÚP (${roleViUpper})!` : `⚔️ BẮT ÚP: ${roleViUpper}!`;
-            setCustomToast(`⚔️ Bạn vừa ăn được quân úp của đối phương: ${roleVi}!`);
-            setTimeout(() => setCustomToast(null), 3500);
-          }
-        } else {
-          const roleVi = ROLE_VI_NAMES[recordedCaptured.trueRole][recordedCaptured.color].toUpperCase();
-          fxText = isLoss ? `🛡️ MẤT ${roleVi}!` : isAttackerCannon ? `💥 PHÁO BẮN ${roleVi}!` : `⚔️ BẮT ${roleVi}!`;
-        }
-
-        enqueueBoardPopup({
-          type: 'capture',
-          id: 0,
-          payload: { pos: to, text: fxText, isLoss },
-        });
 
         if (isAttackerCannon) {
           cannonQuote = turn === 'red'
@@ -1444,10 +1397,6 @@ export default function App() {
         setIsStalemate(stalemate);
         setShowVictoryModal(true);
         sound.playVictory();
-        const isUserWin = gameMode === 'ai' ? turn === 'red' : true;
-        if (isUserWin) {
-          triggerBoardShake();
-        }
         confetti({
           particleCount: 120,
           spread: 80,
@@ -2037,9 +1986,7 @@ export default function App() {
 
               {/* Center Column: Big ChessBoard filling vertical height perfectly */}
               <div
-                className={`h-full max-h-full flex items-center justify-center shrink-0 min-h-0 ${
-                  isCannonRumbling ? 'animate-cannon-screen-rumble' : isBoardShaking ? 'animate-board-shake' : ''
-                }`}
+                className="h-full max-h-full flex items-center justify-center shrink-0 min-h-0"
                 style={{
                   maxWidth: isFullscreen
                     ? (isReal3dBoard
@@ -2086,11 +2033,6 @@ export default function App() {
                   onSelectSquare={handleSelectSquare}
                   disabled={isAiThinking || Boolean(winner)}
                   revealNotice={boardPopup?.type === 'reveal' ? boardPopup.payload : null}
-                  captureEffect={
-                    boardPopup?.type === 'capture'
-                      ? { ...boardPopup.payload, id: boardPopup.id }
-                      : null
-                  }
                   luckyRevealEffect={
                     boardPopup?.type === 'luckyReveal'
                       ? { ...boardPopup.payload, id: boardPopup.id }
@@ -2098,7 +2040,6 @@ export default function App() {
                   }
                   cannonBlastEffect={cannonBlastEffect}
                   onCannonBlastComplete={handleCannonBlastComplete}
-                  isShaking={isBoardShaking}
                   commentary={commentaryEnabled ? currentCommentary : null}
                   isCommentaryVisible={isCommentaryVisible && !boardPopup}
                   onCloseCommentary={hideCommentary}
@@ -2214,9 +2155,7 @@ export default function App() {
               )}
 
               {/* Central Area: Board dynamically centered in available height */}
-              <div className={`w-full flex-1 min-h-0 flex items-center justify-center my-auto ${
-                isCannonRumbling ? 'animate-cannon-screen-rumble' : isBoardShaking ? 'animate-board-shake' : ''
-              }`}>
+              <div className="w-full flex-1 min-h-0 flex items-center justify-center my-auto">
                 <BoardView
                   wide={isWideLayout}
                   viewMode={isReal3dBoard ? 'real3d' : 'classic'}
@@ -2242,11 +2181,6 @@ export default function App() {
                   onSelectSquare={handleSelectSquare}
                   disabled={isAiThinking || Boolean(winner)}
                   revealNotice={boardPopup?.type === 'reveal' ? boardPopup.payload : null}
-                  captureEffect={
-                    boardPopup?.type === 'capture'
-                      ? { ...boardPopup.payload, id: boardPopup.id }
-                      : null
-                  }
                   luckyRevealEffect={
                     boardPopup?.type === 'luckyReveal'
                       ? { ...boardPopup.payload, id: boardPopup.id }
@@ -2254,7 +2188,6 @@ export default function App() {
                   }
                   cannonBlastEffect={cannonBlastEffect}
                   onCannonBlastComplete={handleCannonBlastComplete}
-                  isShaking={isBoardShaking}
                   commentary={commentaryEnabled ? currentCommentary : null}
                   isCommentaryVisible={isCommentaryVisible && !boardPopup}
                   onCloseCommentary={hideCommentary}

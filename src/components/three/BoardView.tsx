@@ -213,7 +213,6 @@ const BoardViewComponent: React.FC<BoardProps> = (props) => {
     onSelectBgScene,
     onOpenCustomization,
     revealNotice,
-    captureEffect,
     luckyRevealEffect,
     cannonBlastEffect,
     onCannonBlastComplete,
@@ -393,13 +392,6 @@ const BoardViewComponent: React.FC<BoardProps> = (props) => {
               }`}
             >
               {revealNotice.text}
-            </div>
-          </div>
-        )}
-        {captureEffect && (
-          <div key={captureEffect.id} className="absolute top-1/3 left-1/2 -translate-x-1/2 z-30 pointer-events-none animate-in fade-in zoom-in-75">
-            <div className={`px-4 py-1.5 rounded-xl text-sm sm:text-base font-black shadow-2xl border-2 ${captureEffect.isLoss ? 'bg-red-950/90 text-red-200 border-red-500' : 'bg-amber-500/95 text-stone-950 border-amber-200'}`}>
-              {captureEffect.text}
             </div>
           </div>
         )}

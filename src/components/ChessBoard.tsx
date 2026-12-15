@@ -52,11 +52,9 @@ interface ChessBoardProps {
   disabled?: boolean;
   hideToolbar?: boolean; // replay: no 2D/3D or scene switches
   revealNotice?: { text: string; isHighValue: boolean } | null;
-  captureEffect?: { pos: Position; text: string; isLoss: boolean; id: number } | null;
   luckyRevealEffect?: { pos: Position; role: PieceRole; id: number } | null;
   cannonBlastEffect?: CannonBlastEffectData | null;
   onCannonBlastComplete?: () => void;
-  isShaking?: boolean;
   commentary?: MoveCommentary | null;
   isCommentaryVisible?: boolean;
   onCloseCommentary?: () => void;
@@ -108,11 +106,9 @@ const ChessBoardComponent: React.FC<ChessBoardProps> = ({
   hasReal3d = false,
   disabled = false,
   revealNotice,
-  captureEffect,
   luckyRevealEffect,
   cannonBlastEffect,
   onCannonBlastComplete,
-  isShaking = false,
   commentary,
   isCommentaryVisible = false,
   onCloseCommentary,
@@ -978,40 +974,6 @@ const ChessBoardComponent: React.FC<ChessBoardProps> = ({
                 );
               });
             })}
-
-            {/* Dynamic Capture & Piece Lost Visual FX (Hiệu ứng chém bắt quân nảy lửa) */}
-            {captureEffect && (
-              <div
-                key={captureEffect.id}
-                className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none z-[80] flex flex-col items-center justify-center"
-                style={{
-                  left: `${INTERSECTION_X_PCT[flipped ? 8 - captureEffect.pos.x : captureEffect.pos.x]}%`,
-                  top: `${INTERSECTION_Y_PCT[flipped ? 9 - captureEffect.pos.y : captureEffect.pos.y]}%`,
-                }}
-              >
-                {/* Shockwave expanding circle */}
-                <div
-                  className={`absolute w-20 h-20 sm:w-24 sm:h-24 rounded-full animate-ping opacity-75 ${
-                    captureEffect.isLoss ? 'bg-red-500/40 border-2 border-red-500' : 'bg-amber-400/50 border-2 border-amber-300'
-                  }`}
-                />
-
-                {/* Martial Slash Lines (Tia sáng kiếm khí cắt chéo) */}
-                <div className="absolute w-28 h-1 bg-gradient-to-r from-transparent via-amber-200 to-transparent -rotate-45 shadow-[0_0_12px_#f59e0b] animate-pulse" />
-                <div className="absolute w-28 h-1 bg-gradient-to-r from-transparent via-white to-transparent rotate-45 shadow-[0_0_12px_#ffffff] animate-pulse" />
-
-                {/* Floating Combat Callout Badge */}
-                <div
-                  className={`-translate-y-9 sm:-translate-y-11 px-3 py-1 rounded-full text-xs sm:text-sm font-black tracking-wide border shadow-2xl animate-bounce flex items-center gap-1.5 whitespace-nowrap z-10 ${
-                    captureEffect.isLoss
-                      ? 'bg-gradient-to-r from-red-600 via-rose-600 to-red-700 text-white border-red-300 shadow-[0_0_15px_rgba(225,29,72,0.6)]'
-                      : 'bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-stone-950 border-amber-200 shadow-[0_0_18px_rgba(245,158,11,0.8)]'
-                  }`}
-                >
-                  <span>{captureEffect.text}</span>
-                </div>
-              </div>
-            )}
 
             {/* Lucky Reveal Golden Sparkle FX (Hiệu ứng mở quân cờ rực rỡ kéo dài 10 giây) */}
             {luckyRevealEffect && (
