@@ -21,6 +21,7 @@ import {
 } from '../types';
 import { BOARD_COLS, BOARD_ROWS } from '../utils/chessRules';
 import { SCENE_CONFIGS } from '../utils/backgroundScenes';
+import { usePremium, isFeatureLocked, requiredTierForScene } from '../utils/premium';
 import { getBoardThemeConfig } from '../utils/themeStyles';
 import { ChessPiece } from './ChessPiece';
 import { Check, ChevronDown, Palette, Box as BoxIcon } from 'lucide-react';
@@ -122,6 +123,7 @@ const ChessBoardComponent: React.FC<ChessBoardProps> = ({
   // User's chosen perspective: 3D depth or flat 2D
   const is3D = perspective === '3d';
   const currentSceneConfig = SCENE_CONFIGS.find((s) => s.id === bgScene) || SCENE_CONFIGS[0];
+  const premium = usePremium();
   const themeCfg = getBoardThemeConfig(theme);
 
   // Compute display coordinates depending on flipped state
@@ -264,7 +266,7 @@ const ChessBoardComponent: React.FC<ChessBoardProps> = ({
             }`}
             title="Góc nhìn 3D"
           >
-            <span>3D</span>
+            <span>3D{isFeatureLocked(premium, 'standard') ? ' 🔒' : ''}</span>
           </button>
           {hasReal3d && onSwitchToReal3d && (
             <button
@@ -274,7 +276,7 @@ const ChessBoardComponent: React.FC<ChessBoardProps> = ({
               title="Góc nhìn 4D (Không gian 3D thực tế quán nước)"
             >
               <BoxIcon className="w-3 h-3 text-amber-400" />
-              <span>4D</span>
+              <span>4D{isFeatureLocked(premium, 'standard') ? ' 🔒' : ''}</span>
             </button>
           )}
         </div>
@@ -297,9 +299,6 @@ const ChessBoardComponent: React.FC<ChessBoardProps> = ({
           <button
             type="button"
             onClick={() => {
-              if (!is3D && onTogglePerspective) {
-                onTogglePerspective();
-              }
               setIsSceneMenuOpen((prev) => !prev);
             }}
             className="px-2 py-0.5 rounded font-medium bg-stone-900/95 hover:bg-stone-800 text-amber-300 border border-amber-500/40 flex items-center gap-1.5 shadow-sm transition-all text-[10px] sm:text-xs"
@@ -323,12 +322,14 @@ const ChessBoardComponent: React.FC<ChessBoardProps> = ({
                 </div>
                 {SCENE_CONFIGS.map((scene) => {
                   const isSelected = scene.id === bgScene;
+                  const reqTier = requiredTierForScene(scene.id);
+                  const locked = isFeatureLocked(premium, reqTier);
                   return (
                     <button
                       key={scene.id}
                       type="button"
                       onClick={() => {
-                        if (!is3D && onTogglePerspective) {
+                        if (!locked && !is3D && onTogglePerspective && !isFeatureLocked(premium, 'standard')) {
                           onTogglePerspective();
                         }
                         onSelectBgScene?.(scene.id);
@@ -347,7 +348,13 @@ const ChessBoardComponent: React.FC<ChessBoardProps> = ({
                           {scene.description}
                         </span>
                       </div>
-                      {isSelected && <Check className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+                      {isSelected ? (
+                        <Check className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      ) : locked ? (
+                        <span className="text-[10px] font-bold text-amber-300 shrink-0">
+                          {reqTier === 'king' ? '👑' : '🔒'}
+                        </span>
+                      ) : null}
                     </button>
                   );
                 })}

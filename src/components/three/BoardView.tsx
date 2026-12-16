@@ -10,6 +10,7 @@ import { Box as BoxIcon, Palette } from 'lucide-react';
 import { ChessBoard } from '../ChessBoard';
 import { TableDrinkProp } from '../TableDrinkProp';
 import { SCENE_CONFIGS } from '../../utils/backgroundScenes';
+import { usePremium, isFeatureLocked, requiredTierForScene } from '../../utils/premium';
 import { ROLE_VI_NAMES } from '../../utils/chessRules';
 import {
   CameraPerspectiveMenu,
@@ -71,6 +72,7 @@ const btn =
 
 const BoardViewComponent: React.FC<BoardProps> = (props) => {
   const { wide = false, viewMode: propViewMode, onViewModeChange, ...boardProps } = props;
+  const premium = usePremium();
   const [mode, setMode] = useState<BoardViewMode>(() => propViewMode ?? loadViewMode());
 
   useEffect(() => {
@@ -164,12 +166,16 @@ const BoardViewComponent: React.FC<BoardProps> = (props) => {
   }, []);
 
   const changeMode = useCallback((next: BoardViewMode) => {
+    if (next === 'real3d' && isFeatureLocked(premium, 'standard')) {
+      onViewModeChange?.('real3d');
+      return;
+    }
     setMode(next);
     onViewModeChange?.(next);
     try {
       localStorage.setItem(VIEW_MODE_KEY, next);
     } catch {}
-  }, [onViewModeChange]);
+  }, [onViewModeChange, premium]);
 
   if (mode === 'classic') {
     const isPerspective3D = boardProps.perspective === '3d';
@@ -308,7 +314,7 @@ const BoardViewComponent: React.FC<BoardProps> = (props) => {
         >
           {SCENE_CONFIGS.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.icon} {s.shortName}
+              {s.icon} {s.shortName}{isFeatureLocked(premium, requiredTierForScene(s.id)) ? ' 🔒' : ''}
             </option>
           ))}
         </select>

@@ -38,6 +38,7 @@ import {
 import { ambience } from '../utils/ambienceEngine';
 import { voiceCommentary } from '../utils/voiceCommentary';
 import { unlockAudioContext } from '../utils/sharedAudioContext';
+import { usePremium, isFeatureLocked, requiredTierForScene } from '../utils/premium';
 import { BackgroundScene3D, PieceRole } from '../types';
 
 interface SoundSettingsModalProps {
@@ -67,6 +68,8 @@ export const SoundSettingsModal: React.FC<SoundSettingsModalProps> = ({
   const lossInputRef = useRef<HTMLInputElement>(null);
   const bgmInputRef = useRef<HTMLInputElement>(null);
 
+  const premium = usePremium();
+
   if (!isOpen) return null;
 
   const handleToggleAmbience = () => {
@@ -78,6 +81,10 @@ export const SoundSettingsModal: React.FC<SoundSettingsModalProps> = ({
   };
 
   const handleSelectAmbienceScene = (scene: BackgroundScene3D) => {
+    if (isFeatureLocked(premium, requiredTierForScene(scene))) {
+      onSelectScene?.(scene);
+      return;
+    }
     unlockAudioContext().then(() => {
       ambience.setScene(scene);
       if (!ambienceConfig.enabled) {
@@ -602,7 +609,7 @@ export const SoundSettingsModal: React.FC<SoundSettingsModalProps> = ({
                     <span className="text-base shrink-0">{item.icon}</span>
                     <div className="flex flex-col min-w-0">
                       <span className="text-[11px] font-bold text-stone-100 truncate">
-                        {item.title}
+                        {item.title}{isFeatureLocked(premium, requiredTierForScene(item.id)) ? ' 🔒' : ''}
                       </span>
                       <span className="text-[9.5px] text-stone-400 line-clamp-1">
                         {item.desc}

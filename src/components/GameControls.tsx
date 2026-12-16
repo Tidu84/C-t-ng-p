@@ -29,6 +29,13 @@ import {
 } from 'lucide-react';
 import { AiDifficulty, BackgroundScene3D, BoardPerspective, BoardTheme, GameMode, LabelDisplayMode, PieceTheme, RiverTextMode, VenueType } from '../types';
 import { SCENE_CONFIGS } from '../utils/backgroundScenes';
+import {
+  usePremium,
+  isFeatureLocked,
+  requiredTierForDifficulty,
+  requiredTierForScene,
+  TIER_LABELS,
+} from '../utils/premium';
 
 interface GameControlsProps {
   gameMode: GameMode;
@@ -79,6 +86,7 @@ interface GameControlsProps {
   onSetVenue?: (venue: VenueType) => void;
   onToggleBgm?: () => void;
   onOpenSoundSettings?: () => void;
+  onOpenPremium?: () => void;
   isChibiEnabled?: boolean;
   onToggleChibi?: () => void;
 }
@@ -132,9 +140,11 @@ export const GameControls: React.FC<GameControlsProps> = ({
   onSetVenue,
   onToggleBgm,
   onOpenSoundSettings,
+  onOpenPremium,
   isChibiEnabled = true,
   onToggleChibi,
 }) => {
+  const premium = usePremium();
   const getDisplayModeLabel = () => {
     switch (displayMode) {
       case 'both':
@@ -390,7 +400,7 @@ export const GameControls: React.FC<GameControlsProps> = ({
                         className={`h-14 w-14 rounded-full object-cover border-2 ${selected ? 'border-amber-400' : 'border-stone-600'}`} />
                     </div>
                     <span className="text-[11px] font-bold whitespace-nowrap">
-                      {opponent.name}{premiumLocked && level !== 'easy' ? ' 🔒' : ''}
+                      {opponent.name}{isFeatureLocked(premium, requiredTierForDifficulty(level)) ? ' 🔒' : ''}
                     </span>
                   </button>
                 );
@@ -425,7 +435,7 @@ export const GameControls: React.FC<GameControlsProps> = ({
                 }`}
                 title="Bàn cờ 3D chiều sâu gỗ tự nhiên"
               >
-                3D
+                3D{isFeatureLocked(premium, 'standard') ? ' 🔒' : ''}
               </button>
               <button
                 type="button"
@@ -437,7 +447,7 @@ export const GameControls: React.FC<GameControlsProps> = ({
                 }`}
                 title="Bàn cờ 4D quán cờ thực tế"
               >
-                4D
+                4D{isFeatureLocked(premium, 'standard') ? ' 🔒' : ''}
               </button>
             </div>
 
@@ -458,6 +468,18 @@ export const GameControls: React.FC<GameControlsProps> = ({
           </div>
 
           {/* Settings Row 3: Customization & Rules */}
+          {premium.testMode && onOpenPremium && (
+            <button
+              type="button"
+              onClick={onOpenPremium}
+              className="w-full py-1.5 px-3 rounded-lg text-xs font-bold flex items-center justify-between gap-2 bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-500/60 text-emerald-200 transition-all"
+            >
+              <span>🧪 Đang thử: {TIER_LABELS[premium.tier]}</span>
+              <span className="text-[10px] bg-emerald-500/20 px-2 py-0.5 rounded-full border border-emerald-400/40">
+                Đổi gói thử
+              </span>
+            </button>
+          )}
           {onOpenCustomization && (
             <button
               onClick={onOpenCustomization}
@@ -655,7 +677,13 @@ export const GameControls: React.FC<GameControlsProps> = ({
                           <span className={`text-xs font-bold truncate ${isSelected ? 'text-amber-200' : 'text-stone-200'}`}>
                             {scene.name}
                           </span>
-                          {isSelected && <span className="text-[9px] text-amber-400 font-bold shrink-0">✓ Đang chọn</span>}
+                          {isSelected ? (
+                            <span className="text-[9px] text-amber-400 font-bold shrink-0">✓ Đang chọn</span>
+                          ) : isFeatureLocked(premium, requiredTierForScene(scene.id)) ? (
+                            <span className="text-[9px] text-amber-300/90 bg-amber-500/15 border border-amber-500/40 px-1.5 py-0.5 rounded font-bold shrink-0">
+                              {requiredTierForScene(scene.id) === 'king' ? '👑 Kỳ vương' : '🔒 Kỳ thủ'}
+                            </span>
+                          ) : null}
                         </div>
                         <span className="text-[10px] text-amber-300/90 font-medium truncate mt-0.5">
                           🗣️ {persona}

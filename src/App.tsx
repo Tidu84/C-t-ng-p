@@ -47,7 +47,21 @@ import { exportBackup, importBackup } from './utils/backup';
 import { learnFromCompletedMatch } from './utils/adaptiveLearning';
 import { recordMatchIntoPlayerRating } from './utils/playerRating';
 import { sound } from './utils/audio';
-import { usePremium } from './utils/premium';
+import {
+  usePremium,
+  isFeatureLocked,
+  requiredTierForDifficulty,
+  requiredTierForThemeSet,
+  requiredTierForBoardTheme,
+  requiredTierForPieceTheme,
+  requiredTierForScene,
+  requiredTierForVenue,
+  requiredTierForViewMode,
+  TIER_LABELS,
+  TIER_ICONS,
+  type PaidSubscriptionTier,
+  type SubscriptionTier,
+} from './utils/premium';
 import { PremiumModal } from './components/PremiumModal';
 import { triggerDeviceVibration, initIOSHaptic } from './utils/vibration';
 import { detectCheckmatePattern, CheckmatePattern } from './utils/checkmatePatterns';
@@ -337,9 +351,26 @@ export default function App() {
   const [difficulty, setDifficulty] = useState<AiDifficulty>('easy');
   const premium = usePremium();
   const [premiumOpen, setPremiumOpen] = useState(false);
+  const [premiumTargetTier, setPremiumTargetTier] = useState<PaidSubscriptionTier>('standard');
   const [aiResumeTick, setAiResumeTick] = useState(0);
+  const openPremiumForTier = useCallback((requiredTier: SubscriptionTier) => {
+    setPremiumTargetTier(requiredTier === 'king' ? 'king' : 'standard');
+    setPremiumOpen(true);
+  }, []);
+  /** Bấm nhãn gói: mở bảng gói, gợi ý gói kế tiếp */
+  const openCurrentPremium = useCallback(() => {
+    setPremiumTargetTier(premium.tier === 'standard' ? 'king' : 'standard');
+    setPremiumOpen(true);
+  }, [premium.tier]);
+  const guardTier = useCallback((requiredTier: SubscriptionTier): boolean => {
+    if (isFeatureLocked(premium, requiredTier)) {
+      openPremiumForTier(requiredTier);
+      return false;
+    }
+    return true;
+  }, [premium, openPremiumForTier]);
   const selectDifficulty = (next: AiDifficulty) => {
-    if (premium.supported && next === 'hard' && !premium.active) { setPremiumOpen(true); return; }
+    if (!guardTier(requiredTierForDifficulty(next))) return;
     if (next === difficulty) return;
     cancelCurrentWorkerSearch();
     aiSearchIdRef.current++;
@@ -348,8 +379,11 @@ export default function App() {
     setDifficulty(next);
   };
   useEffect(() => {
-    if (premium.loaded && premium.supported && !premium.active && difficulty === 'hard') setDifficulty('medium');
-  }, [premium.loaded, premium.supported, premium.active, difficulty]);
+    if (!premium.loaded || !premium.supported) return;
+    if (isFeatureLocked(premium, requiredTierForDifficulty(difficulty))) {
+      setDifficulty(isFeatureLocked(premium, 'standard') ? 'easy' : 'medium');
+    }
+  }, [premium, difficulty]);
   useEffect(() => {
     const resumed = () => { if (!document.hidden) setAiResumeTick(value => value + 1); };
     document.addEventListener('visibilitychange', resumed);
@@ -417,6 +451,7 @@ export default function App() {
   });
 
   const handleSelectBgScene = (scene: BackgroundScene3D) => {
+    if (!guardTier(requiredTierForScene(scene))) return;
     setBgScene(scene);
     ambience.setScene(scene);
     try {
@@ -473,6 +508,7 @@ export default function App() {
   const aiSearchIdRef = useRef<number>(0);
 
   const handleTogglePerspective = () => {
+    if (perspective !== '3d' && !guardTier('standard')) return;
     setPerspective((prev) => {
       const next: BoardPerspective = prev === '3d' ? '2d' : '3d';
       try {
@@ -629,6 +665,7 @@ export default function App() {
   });
 
   const handleSetVenue = (newVenue: VenueType) => {
+    if (!guardTier(requiredTierForVenue(newVenue))) return;
     setVenue(newVenue);
     try {
       localStorage.setItem('co_up_venue', newVenue);
@@ -746,12 +783,17 @@ export default function App() {
     }
   });
   const handleBoardViewModeChange = useCallback((mode: 'real3d' | 'classic') => {
+    if (mode === 'real3d' && !guardTier('standard')) {
+      setIsReal3dBoard(false);
+      return;
+    }
     setIsReal3dBoard(mode === 'real3d');
-  }, []);
+  }, [guardTier]);
 
   const activeViewMode: '2D' | '3D' | '4D' = isReal3dBoard ? '4D' : perspective === '3d' ? '3D' : '2D';
 
   const handleSelectViewMode = useCallback((mode: '2D' | '3D' | '4D') => {
+    if (!guardTier(requiredTierForViewMode(mode))) return;
     if (mode === '4D') {
       setIsReal3dBoard(true);
       try {
@@ -781,7 +823,39 @@ export default function App() {
       }
       showToast('Đã chuyển sang góc nhìn 2D (Nhìn thẳng chuẩn mực)', 3000);
     }
-  }, [perspective, handleTogglePerspective, showToast]);
+  }, [perspective, handleTogglePerspective, showToast, guardTier]);
+
+  // Enforce tier locks on persisted themes, scenes, and 3D views when subscription state loads/changes
+  useEffect(() => {
+    if (!premium.loaded || !premium.supported) return;
+    if (isFeatureLocked(premium, requiredTierForBoardTheme(boardTheme)) || isFeatureLocked(premium, requiredTierForPieceTheme(pieceTheme))) {
+      setBoardTheme('giang_ho');
+      setPieceTheme('giang_ho');
+      try {
+        localStorage.setItem('co_up_board_theme', 'giang_ho');
+        localStorage.setItem('co_up_piece_theme', 'giang_ho');
+        localStorage.setItem('co_up_theme_set', 'giang_ho');
+      } catch {}
+    }
+    if (isFeatureLocked(premium, requiredTierForScene(bgScene))) {
+      setBgScene('tra_da');
+      setVenue('via_he');
+      ambience.setScene('tra_da');
+      try {
+        localStorage.setItem('co_up_bg_scene', 'tra_da');
+        localStorage.setItem('co_up_venue', 'via_he');
+      } catch {}
+    }
+    if ((isReal3dBoard || perspective === '3d') && isFeatureLocked(premium, 'standard')) {
+      setIsReal3dBoard(false);
+      setPerspective('2d');
+      try {
+        localStorage.setItem('co_up_view_mode', 'classic');
+        localStorage.setItem('co_up_mobile_view_mode', 'classic');
+        localStorage.setItem('co_up_perspective', '2d');
+      } catch {}
+    }
+  }, [premium, boardTheme, pieceTheme, bgScene, isReal3dBoard, perspective]);
 
   useEffect(() => {
     initIOSHaptic();
@@ -821,6 +895,7 @@ export default function App() {
   };
 
   const handleSelectBoardTheme = (theme: BoardTheme) => {
+    if (!guardTier(requiredTierForBoardTheme(theme))) return;
     setBoardTheme(theme);
     try {
       localStorage.setItem('co_up_board_theme', theme);
@@ -828,6 +903,7 @@ export default function App() {
   };
 
   const handleSelectPieceTheme = (theme: PieceTheme) => {
+    if (!guardTier(requiredTierForPieceTheme(theme))) return;
     setPieceTheme(theme);
     try {
       localStorage.setItem('co_up_piece_theme', theme);
@@ -835,6 +911,7 @@ export default function App() {
   };
 
   const handleSelectThemeSet = (setId: ChessThemeSetId) => {
+    if (!guardTier(requiredTierForThemeSet(setId))) return;
     const set = getThemeSetById(setId);
     setBoardTheme(set.boardTheme);
     setPieceTheme(set.pieceTheme);
@@ -846,10 +923,14 @@ export default function App() {
   };
 
   const toggleBoardTheme = () => {
+    const unlockedSets = CHESS_THEME_SETS.filter((s) => !isFeatureLocked(premium, requiredTierForThemeSet(s.id)));
+    if (unlockedSets.length <= 1) {
+      openPremiumForTier('standard');
+      return;
+    }
     const currentMatchingSet = findMatchingThemeSet(boardTheme, pieceTheme);
-    const sets = CHESS_THEME_SETS;
-    const currentIdx = currentMatchingSet ? sets.findIndex((s) => s.id === currentMatchingSet.id) : 0;
-    const nextSet = sets[(currentIdx + 1) % sets.length];
+    const currentIdx = currentMatchingSet ? unlockedSets.findIndex((s) => s.id === currentMatchingSet.id) : 0;
+    const nextSet = unlockedSets[(Math.max(0, currentIdx) + 1) % unlockedSets.length];
     handleSelectThemeSet(nextSet.id);
   };
 
@@ -1535,7 +1616,7 @@ export default function App() {
 
   // AI Turn Trigger
   useEffect(() => {
-    if (premium.supported && (!premium.loaded || (difficulty === 'hard' && !premium.active))) return;
+    if (premium.supported && (!premium.loaded || isFeatureLocked(premium, requiredTierForDifficulty(difficulty)))) return;
     if (gameMode !== 'ai' || turn !== 'black' || winner || isAiThinking) {
       return;
     }
@@ -1584,13 +1665,13 @@ export default function App() {
         if (err?.name !== 'AbortError') {
           setRuleWarning('Máy chưa sẵn sàng. Anh thử lại hoặc chọn cấp máy khác.');
           setTimeout(() => setRuleWarning(null), 5000);
-          if (err?.code === 'SUBSCRIPTION_REQUIRED') setPremiumOpen(true);
+          if (err?.code === 'SUBSCRIPTION_REQUIRED') openPremiumForTier(requiredTierForDifficulty(difficulty));
         }
         aiRunningRef.current = false;
         setIsAiThinking(false);
         if (err?.name === 'AbortError' && !document.hidden) setAiResumeTick(value => value + 1);
       });
-  }, [gameMode, turn, winner, board, difficulty, aiThinkingTime, executeMove, moveHistory, aiResumeTick, premium.supported, premium.loaded, premium.active]);
+  }, [gameMode, turn, winner, board, difficulty, aiThinkingTime, executeMove, moveHistory, aiResumeTick, premium, openPremiumForTier]);
 
   // Undo move
   const handleUndo = () => {
@@ -1655,7 +1736,18 @@ export default function App() {
 
   return (
     <MobileOptionsContext.Provider value={mobileOptionsContext}>
-    {premiumOpen && <PremiumModal onClose={() => setPremiumOpen(false)} onUseFree={() => { setDifficulty('easy'); setPremiumOpen(false); }} />}
+    {premiumOpen && (
+      <PremiumModal
+        targetTier={premiumTargetTier}
+        onClose={() => setPremiumOpen(false)}
+        onUseFree={() => {
+          if (isFeatureLocked(premium, requiredTierForDifficulty(difficulty))) {
+            setDifficulty(isFeatureLocked(premium, 'standard') ? 'easy' : 'medium');
+          }
+          setPremiumOpen(false);
+        }}
+      />
+    )}
     <div data-mobile-ui={compactControls || undefined} className="relative h-[100dvh] w-full bg-[#121214] text-[#e2e2e7] flex flex-col selection:bg-amber-500 selection:text-stone-950 font-sans overflow-hidden">
       {/* Unified Animated Background Backdrop with Living Ambience & Walking People */}
       {(!isReal3dBoard || bgScene !== 'cathedral') && (
@@ -1718,7 +1810,7 @@ export default function App() {
               }`}
               title="Bàn cờ 3D chiều sâu gỗ tự nhiên"
             >
-              3D
+              3D{isFeatureLocked(premium, 'standard') ? ' 🔒' : ''}
             </button>
             <button
               type="button"
@@ -1730,13 +1822,30 @@ export default function App() {
               }`}
               title="Bàn cờ 4D không gian quán cờ thực tế"
             >
-              4D
+              4D{isFeatureLocked(premium, 'standard') ? ' 🔒' : ''}
             </button>
           </div>
         </div>
 
         {/* Center Turn & Status Indicator Pill */}
         <div className="flex items-center gap-1 sm:gap-2">
+          {premium.supported && (
+            <button
+              type="button"
+              onClick={openCurrentPremium}
+              className={`shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] sm:text-xs font-bold transition-colors ${
+                premium.tier === 'king'
+                  ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
+                  : premium.tier === 'standard'
+                  ? 'bg-sky-950/70 border-sky-400/60 text-sky-200'
+                  : 'bg-stone-800 border-white/15 text-stone-200'
+              }`}
+              title="Xem và đổi gói"
+            >
+              {premium.testMode && <span>🧪</span>}
+              <span>{TIER_ICONS[premium.tier]} {TIER_LABELS[premium.tier]}</span>
+            </button>
+          )}
           {isCheck && !winner && (
             <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-950/90 text-red-200 border border-red-500 text-[10px] sm:text-xs font-bold animate-bounce shadow-md">
               <AlertTriangle className="w-3 h-3 text-red-400" />
@@ -1915,7 +2024,7 @@ export default function App() {
           {customToast && (
             <div
               onClick={() => showToast(null)}
-              className="w-full max-w-[590px] md:max-w-[740px] px-3 py-1 rounded-lg text-center text-xs font-bold border transition-all animate-fade-in bg-amber-950/90 text-amber-200 border-amber-500/80 shadow-md flex items-center justify-center gap-1.5 shrink-0 cursor-pointer hover:bg-amber-900/90"
+              className="absolute top-1 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-0.5rem)] max-w-[590px] md:max-w-[740px] px-3 py-1 rounded-lg text-center text-xs font-bold border transition-all animate-fade-in bg-amber-950/90 text-amber-200 border-amber-500/80 shadow-md flex items-center justify-center gap-1.5 cursor-pointer hover:bg-amber-900/90"
               title="Nhấn để tắt thông báo ngay"
             >
               <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
@@ -1925,7 +2034,7 @@ export default function App() {
 
           {/* Repetition Rule Warning Toast */}
           {ruleWarning && (
-            <div className="w-full max-w-[590px] md:max-w-[740px] px-3 py-1 rounded-lg text-center text-xs font-bold border transition-all animate-pulse bg-red-950/90 text-red-200 border-red-500/80 shadow-md flex items-center justify-center gap-1.5 shrink-0">
+            <div className="absolute top-1 left-1/2 -translate-x-1/2 z-40 pointer-events-none w-[calc(100%-0.5rem)] max-w-[590px] md:max-w-[740px] px-3 py-1 rounded-lg text-center text-xs font-bold border transition-all animate-pulse bg-red-950/90 text-red-200 border-red-500/80 shadow-md flex items-center justify-center gap-1.5">
               <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span>{ruleWarning}</span>
             </div>
@@ -1949,6 +2058,7 @@ export default function App() {
                     isUser={flipped}
                     wins={playerStats.wins}
                     onOpenProfile={() => setIsProfileOpen(true)}
+                    onOpenPremium={openCurrentPremium}
                   />
 
                   {/* Middle status indicator in landscape */}
@@ -1980,6 +2090,7 @@ export default function App() {
                     isUser={!flipped}
                     wins={playerStats.wins}
                     onOpenProfile={() => setIsProfileOpen(true)}
+                    onOpenPremium={openCurrentPremium}
                   />
                 </div>
               )}
@@ -2150,6 +2261,7 @@ export default function App() {
                     isUser={flipped}
                     wins={playerStats.wins}
                     onOpenProfile={() => setIsProfileOpen(true)}
+                    onOpenPremium={openCurrentPremium}
                   />
                 </div>
               )}
@@ -2310,6 +2422,7 @@ export default function App() {
                     isUser={!flipped}
                     wins={playerStats.wins}
                     onOpenProfile={() => setIsProfileOpen(true)}
+                    onOpenPremium={openCurrentPremium}
                   />
                 </div>
               )}
@@ -2444,6 +2557,7 @@ export default function App() {
               onOpenHistory={() => setIsHistoryOpen(true)}
               onOpenProfile={() => setIsProfileOpen(true)}
               onOpenSoundSettings={() => setIsSoundSettingsOpen(true)}
+              onOpenPremium={() => setPremiumOpen(true)}
             />
             {compactControls && <details className="mt-4 rounded-xl border border-white/10 bg-stone-900/70 p-3">
               <summary className="min-h-11 cursor-pointer text-sm font-semibold text-amber-200">Góc nhìn và hoạt cảnh mở rộng</summary>
@@ -2584,6 +2698,10 @@ export default function App() {
         {/* User Profile Modal */}
         {isProfileOpen && (
           <UserProfileModal
+            onOpenPremium={() => {
+              setIsProfileOpen(false);
+              openCurrentPremium();
+            }}
             isOpen={isProfileOpen}
             onClose={() => setIsProfileOpen(false)}
             profile={playerProfile}

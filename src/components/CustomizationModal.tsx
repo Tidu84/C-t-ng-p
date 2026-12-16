@@ -14,8 +14,15 @@ import {
   findMatchingThemeSet,
 } from '../utils/themeStyles';
 import { ChessPiece } from './ChessPiece';
-import { Palette, X, Check, SlidersHorizontal, ShieldCheck } from 'lucide-react';
+import { Palette, X, Check, SlidersHorizontal, ShieldCheck, Lock } from 'lucide-react';
 import { sound } from '../utils/audio';
+import {
+  usePremium,
+  isFeatureLocked,
+  requiredTierForThemeSet,
+  requiredTierForBoardTheme,
+  requiredTierForPieceTheme,
+} from '../utils/premium';
 
 interface CustomizationModalProps {
   isOpen: boolean;
@@ -73,14 +80,18 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'sets' | 'custom'>('sets');
   const [customSubTab, setCustomSubTab] = useState<'board' | 'piece'>('board');
+  const premium = usePremium();
 
   if (!isOpen) return null;
 
   const currentMatchingSet = findMatchingThemeSet(boardTheme, pieceTheme);
 
   const handleSelectSet = (set: ChessThemeSet) => {
-    sound.setChessMaterials(set.pieceTheme, set.boardTheme);
-    sound.playMove();
+    const locked = isFeatureLocked(premium, requiredTierForThemeSet(set.id));
+    if (!locked) {
+      sound.setChessMaterials(set.pieceTheme, set.boardTheme);
+      sound.playMove();
+    }
     if (onSelectThemeSet) {
       onSelectThemeSet(set.id);
     } else {
@@ -90,14 +101,18 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   };
 
   const handleBoardPick = (theme: BoardTheme) => {
-    sound.setChessMaterials(pieceTheme, theme);
-    sound.playMove();
+    if (!isFeatureLocked(premium, requiredTierForBoardTheme(theme))) {
+      sound.setChessMaterials(pieceTheme, theme);
+      sound.playMove();
+    }
     onSelectBoardTheme(theme);
   };
 
   const handlePiecePick = (theme: PieceTheme) => {
-    sound.setChessMaterials(theme, boardTheme);
-    sound.playMove();
+    if (!isFeatureLocked(premium, requiredTierForPieceTheme(theme))) {
+      sound.setChessMaterials(theme, boardTheme);
+      sound.playMove();
+    }
     onSelectPieceTheme(theme);
   };
 
@@ -160,6 +175,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
               {CHESS_THEME_SETS.map((set) => {
                 const isSelected = currentMatchingSet?.id === set.id;
                 const boardCfg = getBoardThemeConfig(set.boardTheme);
+                const reqTier = requiredTierForThemeSet(set.id);
+                const locked = isFeatureLocked(premium, reqTier);
 
                 return (
                   <button
@@ -171,8 +188,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         : 'border-white/10 hover:border-amber-500/40 bg-[#202025] hover:bg-[#25252b]'
                     }`}
                   >
-                    {/* Header Row: Icon, Name, and Radio Check */}
-                    <div className="flex items-center justify-between">
+                    {/* Header Row: Icon, Name, and Radio Check / Lock Badge */}
+                    <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5">
                         <span className="text-xl sm:text-2xl">{set.icon}</span>
                         <h3 className="text-sm sm:text-base font-bold text-stone-100 group-hover:text-amber-200 transition-colors">
@@ -184,6 +201,11 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         <div className="w-5 h-5 rounded-full bg-amber-400 text-stone-950 flex items-center justify-center text-xs font-black shadow-md">
                           <Check className="w-3.5 h-3.5 stroke-[3]" />
                         </div>
+                      ) : locked ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/40">
+                          <Lock className="w-3 h-3" />
+                          <span>{reqTier === 'king' ? 'Gói Kỳ vương' : 'Gói Kỳ thủ'}</span>
+                        </span>
                       ) : (
                         <div className="w-5 h-5 rounded-full border border-white/20 group-hover:border-amber-400/60 transition-colors" />
                       )}
@@ -260,6 +282,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       (theme.id === 'hoang_duong' && boardTheme === 'quan_coc') ||
                       (theme.id === 'mun_hoa' && boardTheme === 'ky_vien') ||
                       (theme.id === 'go_do' && boardTheme === 'go_moc');
+                    const reqTier = requiredTierForBoardTheme(theme.id);
+                    const locked = isFeatureLocked(premium, reqTier);
                     return (
                       <button
                         key={theme.id}
@@ -271,17 +295,21 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="text-lg">{theme.icon}</span>
-                            <h4 className="text-xs sm:text-sm font-bold text-stone-100">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-lg shrink-0">{theme.icon}</span>
+                            <h4 className="text-xs sm:text-sm font-bold text-stone-100 truncate">
                               {theme.name}
                             </h4>
                           </div>
-                          {isSelected && (
-                            <div className="w-4 h-4 rounded-full bg-amber-400 text-stone-950 flex items-center justify-center text-xs font-black">
+                          {isSelected ? (
+                            <div className="w-4 h-4 rounded-full bg-amber-400 text-stone-950 flex items-center justify-center text-xs font-black shrink-0">
                               <Check className="w-3 h-3 stroke-[3]" />
                             </div>
-                          )}
+                          ) : locked ? (
+                            <span className="text-[10px] font-bold text-amber-300 shrink-0">
+                              {reqTier === 'king' ? '👑' : '🔒'}
+                            </span>
+                          ) : null}
                         </div>
 
                         <div
@@ -296,6 +324,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {PIECE_THEME_LIST.map((theme) => {
                     const isSelected = pieceTheme === theme.id;
+                    const reqTier = requiredTierForPieceTheme(theme.id);
+                    const locked = isFeatureLocked(premium, reqTier);
                     return (
                       <button
                         key={theme.id}
@@ -307,17 +337,21 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="text-lg">{theme.icon}</span>
-                            <h4 className="text-xs sm:text-sm font-bold text-stone-100">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-lg shrink-0">{theme.icon}</span>
+                            <h4 className="text-xs sm:text-sm font-bold text-stone-100 truncate">
                               {theme.name}
                             </h4>
                           </div>
-                          {isSelected && (
-                            <div className="w-4 h-4 rounded-full bg-emerald-400 text-stone-950 flex items-center justify-center text-xs font-black">
+                          {isSelected ? (
+                            <div className="w-4 h-4 rounded-full bg-emerald-400 text-stone-950 flex items-center justify-center text-xs font-black shrink-0">
                               <Check className="w-3 h-3 stroke-[3]" />
                             </div>
-                          )}
+                          ) : locked ? (
+                            <span className="text-[10px] font-bold text-amber-300 shrink-0">
+                              {reqTier === 'king' ? '👑' : '🔒'}
+                            </span>
+                          ) : null}
                         </div>
 
                         <div className="w-full py-1.5 px-2 rounded-lg border border-white/10 bg-black/40 flex items-center justify-around gap-1 my-0.5">

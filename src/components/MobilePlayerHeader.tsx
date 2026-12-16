@@ -7,6 +7,7 @@ import React from 'react';
 import { AI_PROFILES } from '../utils/aiProfiles';
 import { PlayerColor, PlayerProfile, GameMode, AiDifficulty, Piece, PieceRole } from '../types';
 import { ROLE_HAN_CHARACTERS, ROLE_VI_NAMES } from '../utils/chessRules';
+import { usePremium, TIER_LABELS, TIER_ICONS, TIER_DESCRIPTIONS, TIER_BADGE_CLASSES } from '../utils/premium';
 
 interface MobilePlayerHeaderProps {
   color: PlayerColor;
@@ -17,6 +18,7 @@ interface MobilePlayerHeaderProps {
   capturedPieces?: Piece[];
   onOpenProfile?: () => void;
   onOpenCaptured?: () => void;
+  onOpenPremium?: () => void;
   isUser: boolean;
   wins?: number;
 }
@@ -40,9 +42,11 @@ export const MobilePlayerHeader: React.FC<MobilePlayerHeaderProps> = ({
   capturedPieces = [],
   onOpenProfile,
   onOpenCaptured,
+  onOpenPremium,
   isUser,
 }) => {
   const isRed = color === 'red';
+  const premium = usePremium();
 
   const displayName = isUser
     ? profile.name
@@ -116,9 +120,25 @@ export const MobilePlayerHeader: React.FC<MobilePlayerHeaderProps> = ({
         </div>
 
         <div className="flex items-center gap-1 min-w-0">
-          <span className="font-bold text-stone-200 truncate max-w-[85px] sm:max-w-[130px] text-[11px] sm:text-xs">
+          <span
+            onClick={isUser ? onOpenProfile : undefined}
+            className={`font-bold text-stone-200 truncate max-w-[85px] sm:max-w-[130px] text-[11px] sm:text-xs ${
+              isUser ? 'cursor-pointer hover:text-amber-200' : ''
+            }`}
+            title={isUser ? 'Mở hồ sơ kỳ thủ' : undefined}
+          >
             {displayName}
           </span>
+          {isUser && (
+            <button
+              type="button"
+              onClick={onOpenPremium}
+              className={`shrink-0 px-1 py-0.5 rounded border text-[9px] font-bold leading-none active:scale-95 transition-transform ${TIER_BADGE_CLASSES[premium.tier]}`}
+              title={`Gói ${TIER_LABELS[premium.tier]} (${TIER_DESCRIPTIONS[premium.tier]}) - bấm để xem/đổi gói`}
+            >
+              {TIER_ICONS[premium.tier]} {TIER_LABELS[premium.tier]}
+            </button>
+          )}
           <span
             className={`text-[9px] px-1 py-0.2 rounded font-bold font-mono-code shrink-0 ${
               isRed ? 'bg-red-950 text-red-400 border border-red-800/40' : 'bg-stone-800 text-stone-300 border border-stone-700/50'

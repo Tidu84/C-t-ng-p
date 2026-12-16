@@ -59,7 +59,8 @@ public class NativeEnginePlugin extends Plugin {
     @PluginMethod public void search(PluginCall call) {
         String engine=call.getString("engine","");
         if(!engine.equals("abjchess")&&!engine.equals("jqe")){call.reject("Unsupported engine");return;}
-        if(!BuildConfig.DEBUG&&!PremiumEntitlements.active(getContext())){call.reject("A verified subscription is required","SUBSCRIPTION_REQUIRED");return;}
+        String requiredTier=engine.equals("jqe")?"king":"standard";
+        if(!PremiumEntitlements.effectiveHasTier(getContext(),requiredTier)){call.reject("A verified subscription is required","SUBSCRIPTION_REQUIRED");return;}
         String fen=call.getString("fen","");String roots=call.getString("rootMoves","");
         if(fen.isEmpty()||fen.length()>1024||roots.isEmpty()||roots.length()>2048){call.reject("Invalid public position");return;}
         int time=Math.max(100,Math.min(15000,call.getInt("timeMs",5000)));

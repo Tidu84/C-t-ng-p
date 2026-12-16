@@ -12,6 +12,7 @@ import {
   History,
 } from 'lucide-react';
 import { PlayerProfile, PlayerStats, getPlayerRank } from '../types';
+import { usePremium, TIER_LABELS, TIER_ICONS, TIER_DESCRIPTIONS, TIER_BADGE_CLASSES } from '../utils/premium';
 
 export const DEFAULT_AVATARS = [
   { id: 'cat', emoji: '🐱', label: 'Mèo Kỳ Vương', bg: 'from-amber-500 to-orange-600' },
@@ -31,6 +32,7 @@ interface UserProfileModalProps {
   stats?: PlayerStats;
   onSaveProfile: (profile: PlayerProfile) => void;
   onOpenHistory?: () => void;
+  onOpenPremium?: () => void;
 }
 
 // Offline app: one player per phone, so the profile is just a name and an avatar kept on the
@@ -42,7 +44,9 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   stats = { wins: 0, losses: 0, draws: 0 },
   onSaveProfile,
   onOpenHistory,
+  onOpenPremium,
 }) => {
+  const premium = usePremium();
   const [name, setName] = useState<string>(profile.name || '');
   const [selectedAvatar, setSelectedAvatar] = useState<string>(profile.avatar || '🐱');
   const [isCustom, setIsCustom] = useState<boolean>(Boolean(profile.isCustomAvatar));
@@ -167,6 +171,14 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${rank.badgeClass}`}>
                     {rank.title}
                   </span>
+                  <button
+                    type="button"
+                    onClick={onOpenPremium}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold border active:scale-95 transition-transform ${TIER_BADGE_CLASSES[premium.tier]}`}
+                    title="Bấm để xem/đổi gói"
+                  >
+                    {TIER_ICONS[premium.tier]} Gói {TIER_LABELS[premium.tier]} ({TIER_DESCRIPTIONS[premium.tier]})
+                  </button>
                 </div>
                 <p className="text-[11px] text-stone-400 mt-1 line-clamp-1">{rank.description}</p>
                 <div className="flex items-center gap-3 text-xs text-stone-300 mt-1.5 font-medium">

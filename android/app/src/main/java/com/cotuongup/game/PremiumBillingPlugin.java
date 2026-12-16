@@ -15,7 +15,10 @@ import org.json.*;
 public class PremiumBillingPlugin extends Plugin implements PurchasesUpdatedListener {
     private BillingClient billing;
     private final ExecutorService verifier=Executors.newSingleThreadExecutor();
-    private JSObject status(){return new JSObject().put("active",BuildConfig.DEBUG||PremiumEntitlements.active(getContext())).put("testMode",BuildConfig.DEBUG).put("configured",PremiumEntitlements.configured());}
+    private JSObject status(){
+        String tier=BuildConfig.DEBUG?PremiumEntitlements.getDebugTier(getContext()):PremiumEntitlements.tier(getContext());
+        return new JSObject().put("active",!"free".equals(tier)).put("tier",tier).put("testMode",BuildConfig.DEBUG).put("configured",PremiumEntitlements.configured());
+    }
     private void emit(){notifyListeners("entitlementChanged",status());}
     private void connect(PluginCall call,Runnable action){
         getActivity().runOnUiThread(()->{
@@ -30,18 +33,41 @@ public class PremiumBillingPlugin extends Plugin implements PurchasesUpdatedList
         });
     }
     @PluginMethod public void getStatus(PluginCall call){call.resolve(status());}
+    @PluginMethod public void setTestTier(PluginCall call){
+        if(!BuildConfig.DEBUG){call.reject("Not allowed in release");return;}
+        PremiumEntitlements.setDebugTier(getContext(),call.getString("tier","free"));
+        emit();
+        call.resolve(status());
+    }
     @PluginMethod public void catalog(PluginCall call){
         if(!PremiumEntitlements.configured()){call.resolve(status().put("plans",new JSArray()));return;}
         connect(call,()->queryProduct(call,product->{
-            JSArray plans=new JSArray();
+            Map<String,JSObject> byBasePlan=new LinkedHashMap<>();
             if(product.getSubscriptionOfferDetails()!=null)for(ProductDetails.SubscriptionOfferDetails offer:product.getSubscriptionOfferDetails()){
-                if(offer.getOfferId()!=null)continue;
                 List<ProductDetails.PricingPhase> phases=offer.getPricingPhases().getPricingPhaseList();
                 if(phases.isEmpty())continue;
-                ProductDetails.PricingPhase phase=phases.get(phases.size()-1);
-                String period=phase.getBillingPeriod();if(!period.equals("P1M")&&!period.equals("P1Y"))continue;
-                plans.put(new JSObject().put("basePlanId",offer.getBasePlanId()).put("period",period).put("price",phase.getFormattedPrice()));
+                ProductDetails.PricingPhase recurring=phases.get(phases.size()-1);
+                String period=recurring.getBillingPeriod();if(!period.equals("P1M")&&!period.equals("P1Y"))continue;
+                String baseId=offer.getBasePlanId();
+                boolean trial=phases.get(0).getPriceAmountMicros()==0;
+                JSObject existing=byBasePlan.get(baseId);
+                if(existing==null){
+                    existing=new JSObject()
+                        .put("basePlanId",baseId)
+                        .put("tier",PremiumEntitlements.tierFromBasePlanId(baseId))
+                        .put("period",period)
+                        .put("price",recurring.getFormattedPrice())
+                        .put("hasFreeTrial",trial);
+                    byBasePlan.put(baseId,existing);
+                }else if(trial){
+                    existing.put("hasFreeTrial",true);
+                }
+                if(offer.getOfferId()==null){
+                    existing.put("price",recurring.getFormattedPrice());
+                }
             }
+            JSArray plans=new JSArray();
+            for(JSObject item:byBasePlan.values())plans.put(item);
             call.resolve(status().put("plans",plans));
         }));
     }
@@ -59,16 +85,39 @@ public class PremiumBillingPlugin extends Plugin implements PurchasesUpdatedList
         if(!PremiumEntitlements.configured()){call.reject("Thuê bao chưa sẵn sàng","BILLING_NOT_CONFIGURED");return;}
         String basePlan=call.getString("basePlanId","");
         connect(call,()->queryProduct(call,product->{
-            ProductDetails.SubscriptionOfferDetails selected=null;
+            ProductDetails.SubscriptionOfferDetails baseOffer=null;
+            ProductDetails.SubscriptionOfferDetails trialOffer=null;
             if(product.getSubscriptionOfferDetails()!=null)for(ProductDetails.SubscriptionOfferDetails offer:product.getSubscriptionOfferDetails()){
-                if(offer.getBasePlanId().equals(basePlan)&&offer.getOfferId()==null){selected=offer;break;}
+                if(!offer.getBasePlanId().equals(basePlan))continue;
+                if(offer.getOfferId()==null)baseOffer=offer;
+                else{
+                    List<ProductDetails.PricingPhase> phases=offer.getPricingPhases().getPricingPhaseList();
+                    if(!phases.isEmpty()&&phases.get(0).getPriceAmountMicros()==0)trialOffer=offer;
+                }
             }
+            ProductDetails.SubscriptionOfferDetails selected=trialOffer!=null?trialOffer:baseOffer;
             if(selected==null){call.reject("Không tìm thấy gói thuê bao","PRODUCT_UNAVAILABLE");return;}
-            BillingFlowParams.ProductDetailsParams item=BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(product).setOfferToken(selected.getOfferToken()).build();
-            getActivity().runOnUiThread(()->{
-                BillingResult result=billing.launchBillingFlow(getActivity(),BillingFlowParams.newBuilder().setProductDetailsParamsList(Collections.singletonList(item)).build());
-                if(result.getResponseCode()==BillingClient.BillingResponseCode.OK)call.resolve(new JSObject().put("started",true));
-                else call.reject("Không thể mở Google Play thanh toán","BILLING_UNAVAILABLE");
+            final ProductDetails.SubscriptionOfferDetails chosenOffer=selected;
+            billing.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build(),(qResult,purchases)->{
+                String existingToken=null;
+                if(qResult.getResponseCode()==BillingClient.BillingResponseCode.OK&&purchases!=null){
+                    for(Purchase p:purchases){
+                        if(p.getProducts().contains(BuildConfig.PREMIUM_PRODUCT_ID)&&p.getPurchaseState()==Purchase.PurchaseState.PURCHASED&&!p.isSuspended()){
+                            existingToken=p.getPurchaseToken();break;
+                        }
+                    }
+                }
+                final String oldToken=existingToken;
+                BillingFlowParams.ProductDetailsParams item=BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(product).setOfferToken(chosenOffer.getOfferToken()).build();
+                getActivity().runOnUiThread(()->{
+                    BillingFlowParams.Builder flowBuilder=BillingFlowParams.newBuilder().setProductDetailsParamsList(Collections.singletonList(item));
+                    if(oldToken!=null&&!oldToken.isEmpty()){
+                        flowBuilder.setSubscriptionUpdateParams(BillingFlowParams.SubscriptionUpdateParams.newBuilder().setOldPurchaseToken(oldToken).build());
+                    }
+                    BillingResult result=billing.launchBillingFlow(getActivity(),flowBuilder.build());
+                    if(result.getResponseCode()==BillingClient.BillingResponseCode.OK)call.resolve(new JSObject().put("started",true));
+                    else call.reject("Không thể mở Google Play thanh toán","BILLING_UNAVAILABLE");
+                });
             });
         }));
     }
